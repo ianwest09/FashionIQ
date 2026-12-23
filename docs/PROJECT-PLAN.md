@@ -64,7 +64,7 @@ browser. Nothing has been tried by a person on the live project or on the Redmi 
 |---|---|
 | Settings (§10) | AI settings; brand colours apply to documents only, not the app |
 | Documents (§9) | Spreadsheet export is CSV, not a native spreadsheet file; no one-tap PDF |
-| Commercial | Overhead is one figure per garment, with no allocation from rent, power and so on; no cash flow plan |
+| Commercial | Cash flow plan uses the Financial plan figures only, not customer or purchase orders |
 | Product | No drawing, pattern or CLO3D export uploads; one image per product; no collection budget; no leather or interlining category |
 | Sales | No discounts on sales, reserved stock or sales attribution |
 | Platform | No notifications; lessons are in code, not a database table; no imperial units |
@@ -131,7 +131,7 @@ Built work is REVIEW REQUIRED: only you can mark it APPROVED.
 | T-05.1 | 05 Settings: logos, colours, units, terms, pricing defaults, numbering, footer | — | Each setting saves and takes effect | Database, browser | REVIEW REQUIRED |
 | T-11.1 | 11 Document identity: logo, reference, date, version, approval on all 13 outputs | T-05.1 | Every output shows the §9 fields | Browser test per type | REVIEW REQUIRED |
 | T-12.1 | 12 Browser tests for quotation, cost report and every document | T-11.1 | All §12 examples pass | Browser | REVIEW REQUIRED |
-| T-07.1 | 07 Overhead allocation and cash flow plan | T-05.1 | Per-unit overhead derived from monthly costs, shown with its assumptions | Unit, database | NOT STARTED |
+| T-07.1 | 07 Overhead allocation and cash flow plan | T-05.1 | Per-unit overhead derived from monthly costs, shown with its assumptions | Unit, database | REVIEW REQUIRED |
 | T-06.1 | 06 File uploads: drawings, patterns, CLO3D exports, more images; more material categories; collection budget | T-05.1 | Files private per business and role; tech pack shows images | Storage permission tests | NOT STARTED |
 | T-09.1 | 09 Sale discounts, reserved stock, sales attribution | — | Totals and availability correct | Unit, database | NOT STARTED |
 | T-05.2 | 05 In-app notifications | — | Pending approvals and due dates, per role | Database, browser | NOT STARTED |
@@ -197,7 +197,8 @@ Workstream 02 (design) continues inside each task; its existing colour and type 
 | `e0c1f04`, `cf2f10f` | First build and live schema |
 | `a86055b`, `083be07` | SRS 1.0 alignment |
 | `ef8c93a` | Several roles; Sales restriction |
-| This change | Settings, document identity and numbering, Sales price restriction. Live migration not applied. |
+| `T-05.1` change | Settings, document identity and numbering, Sales price restriction. Live migration not applied. |
+| `T-07.1` change | Overhead per garment from monthly costs; 12-month cash flow plan. Uses the same unapplied migration. |
 
 No release has been made.
 

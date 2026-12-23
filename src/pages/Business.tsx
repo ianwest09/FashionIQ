@@ -9,6 +9,7 @@ import { money } from '../lib/format';
 import { Alert, Badge, Card, Empty, Form, Loading, Page, Stat, Tabs, useAction, useLoad, type FieldDef } from '../ui/kit';
 import { Resource } from '../ui/Resource';
 import { R } from '../resources';
+import { CashFlow, Overhead } from './Planning';
 
 const TABS = ['Builder', 'Brand', 'Customers', 'Research', 'Strategy', 'Finances', 'Reality Check'];
 const t = (name: string, label: string, hint?: string): FieldDef => ({ name, label, type: 'textarea', hint });
@@ -59,7 +60,7 @@ function Brand() {
 }
 
 function Finances() {
-  const { bid, business } = useApp();
+  const { bid, business, can } = useApp();
   const { data, reload } = useLoad(() => Promise.all([list('financial_entries', bid), list('cost_sheets', bid), list('products', bid)]), [bid]);
   const [entries, sheets, products] = data ?? [[], [], []];
   const cur = business!.currency;
@@ -81,7 +82,9 @@ function Finances() {
           })}</ul>
         </Card>
       )}
+      {can('finance') && <Overhead entries={entries} />}
       <Resource {...R.finance} onChanged={reload} intro={<p className="muted">Totals above include only {cur} figures. Other currencies are never converted silently.</p>} />
+      <CashFlow entries={entries} />
     </>
   );
 }

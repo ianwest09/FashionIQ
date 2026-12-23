@@ -1140,6 +1140,7 @@ Indexes:
 | target_wholesale_margin | numeric(6,3) |  |  |
 | target_retail_margin | numeric(6,3) |  |  |
 | overhead_per_unit | numeric(14,2) | yes | `0` |
+| planned_units_per_month | integer |  |  |
 | updated_at | timestamp with time zone | yes | `now()` |
 
 Foreign keys:

@@ -1,4 +1,5 @@
 import { toCsv } from '../src/lib/csv';
+import { cashFlow, overheadPerUnit } from '../src/lib/plan';
 import { describe, expect, it } from 'vitest';
 import { baseScenario, breakEvenUnits, labourCost, materialsCost, price, simulate } from '../src/lib/calc';
 import { productionRisk, realityCheck, validateProduct } from '../src/lib/analysis';
@@ -50,5 +51,21 @@ describe('CSV export', () => {
   it('quotes values, hides internal ids and neutralises spreadsheet formulas', () => {
     expect(toCsv([{ id: 'x', business_id: 'y', name: '=HYPERLINK("a")', amount: '-12.50', note: null }]))
       .toBe('"name","amount","note"\r\n"\'=HYPERLINK(""a"")","-12.50",""');
+  });
+});
+
+describe('overhead and cash flow', () => {
+  const e = (kind: string, amount: string, entry_date = '2026-12-01', extra = {}) => ({ kind, amount, entry_date, currency: 'ZAR', basis: 'quoted', ...extra });
+  it('shares monthly fixed costs over planned units, rounding up', () => {
+    const r = overheadPerUnit([e('monthly_fixed_cost', '4500.00'), e('monthly_fixed_cost', '500.00', '2026-12-01', { basis: 'estimated' }), e('monthly_fixed_cost', '10', '2026-12-01', { currency: 'USD' }), e('expense', '999')], 'ZAR', '60');
+    expect([r.monthly.toFixed(2), r.perUnit!.toFixed(2), r.estimated, r.otherCurrency]).toEqual(['5000.00', '83.34', 1, 1]);
+    for (const bad of ['0', '', '1.5', '-3']) expect(overheadPerUnit([e('monthly_fixed_cost', '1')], 'ZAR', bad).perUnit).toBeNull();
+    expect(overheadPerUnit([], 'ZAR', '10').perUnit).toBeNull();
+  });
+  it('projects month by month across a year end', () => {
+    const f = cashFlow([e('cash_on_hand', '1000'), e('monthly_fixed_cost', '600'), e('monthly_revenue_forecast', '100', '2027-01-15'), e('funding', '200', '2027-01-02'), e('startup_cost', '300'), e('expense', '50', '2026-11-30')], 'ZAR', '2026-12', 3);
+    expect(f.rows.map((r) => [r.month, r.moneyIn.toFixed(2), r.moneyOut.toFixed(2), r.closing.toFixed(2)])).toEqual([
+      ['2026-12', '0.00', '900.00', '100.00'], ['2027-01', '300.00', '600.00', '-200.00'], ['2027-02', '100.00', '600.00', '-700.00']]);
+    expect([f.firstShortfall, f.lowest.toFixed(2), f.leftOut]).toEqual(['2027-01', '-700.00', 1]);
   });
 });

@@ -52,3 +52,4 @@ Several roles per person (permissions add up); no tech pack access for people wh
 - Material purchase prices are hidden from a person whose only working role is Sales.
 - Tested locally only. `supabase/migrations/20261223120000_settings_documents.sql` is not yet applied to the live database,
   and the app needs it.
+- Overhead per garment is derived from monthly fixed costs and planned output; a 12-month cash flow plan is on the Finances tab.

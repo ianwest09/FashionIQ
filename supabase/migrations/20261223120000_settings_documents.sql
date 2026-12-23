@@ -22,6 +22,7 @@ create table public.pricing_defaults (
   target_wholesale_margin numeric(6,3) check (target_wholesale_margin > 0 and target_wholesale_margin < 100),
   target_retail_margin numeric(6,3) check (target_retail_margin > 0 and target_retail_margin < 100),
   overhead_per_unit numeric(14,2) not null default 0 check (overhead_per_unit >= 0),
+  planned_units_per_month integer check (planned_units_per_month > 0),
   updated_at timestamptz not null default now());
 alter table public.pricing_defaults enable row level security;
 create policy pricing_defaults_select on public.pricing_defaults for select to authenticated using (private.allowed(business_id, 'costing'));

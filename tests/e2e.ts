@@ -99,6 +99,10 @@ try {
   await go(p, '/business'); await form(p, 'Business builder', { description: 'Linen womenswear', target_market: 'Working women in Cape Town' });
   await go(p, '/business?tab=Research'); await click(p, '+ Finding'); await form(p, 'New finding', { title: 'Market visit', finding: 'Linen dresses seen on two stalls', source_name: 'Own visit' });
   await go(p, '/business?tab=Finances'); await click(p, '+ Figure'); await form(p, 'New figure', { kind: 'monthly_fixed_cost', description: 'Studio rent', amount: '4500' });
+  await go(p, '/business?tab=Finances'); await sees(p, 'Cash runs out'); await p.type('input[name="planned_units"]', '90'); await sees(p, 'R50.00');
+  await click(p, 'Use for new cost sheets'); await sees(p, 'currently start with R50.00'); await noSideScroll(p, 'finances'); await p.screenshot({ path: `${shots}/02b-finances.png`, fullPage: true });
+  // Put the earlier default back so the worked costing example below stays the same.
+  await go(p, '/settings'); await form(p, 'Pricing defaults', { overhead_per_unit: '35' }); step('overhead per garment and cash flow plan');
   await go(p, '/business?tab=Reality+Check'); await sees(p, 'Missing information'); await noSideScroll(p, 'reality check'); await shot(p, '03-reality');
   await click(p, 'Save as report'); await sees(p, 'Print / Save as PDF'); step('business intelligence and reality check report');
 
