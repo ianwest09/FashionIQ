@@ -163,3 +163,4 @@ main{padding:1rem 1rem 6rem;max-width:1180px;margin:0 auto}
   .doc{border:0;padding:0;margin:0} .scroll{overflow:visible} tr{break-inside:avoid} h2{break-after:avoid}
   .badge{border:1px solid #999}
 }
+.actions + .stats, .actions + .card { margin-top: 1rem; }
