@@ -1,0 +1,184 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { as, freshDb } from './db';
+import type { PGlite } from '@electric-sql/pglite';
+
+let db: PGlite;
+const u: Record<string, string> = {};
+let A: string, B: string, product: string, v1: string, supplier: string;
+const q = <T = any>(who: string | null, sql: string, p: unknown[] = []) => as<T>(db, who && u[who], sql, p);
+const one = async (who: string, sql: string, p: unknown[] = []) => (await q(who, sql, p))[0];
+
+beforeAll(async () => {
+  db = await freshDb();
+  for (const n of ['alice', 'bob', 'des', 'view', 'sales', 'fin', 'admin', 'outsider']) {
+    u[n] = (await db.query<{ id: string }>(`insert into auth.users(email) values ($1) returning id`, [`${n}@t.co`])).rows[0].id;
+  }
+  A = (await one('alice', `select create_business('Atelier A') as id`)).id;
+  B = (await one('bob', `select create_business('Studio B') as id`)).id;
+  for (const [n, role] of [['des', 'designer'], ['view', 'viewer'], ['sales', 'sales_manager'], ['fin', 'finance_manager'], ['admin', 'administrator']]) {
+    await q('alice', `insert into memberships(business_id,user_id,role) values ($1,$2,$3)`, [A, u[n], role]);
+  }
+  product = (await one('des', `insert into products(business_id,name,sku) values ($1,'Wrap dress','WD-1') returning id`, [A])).id;
+  v1 = (await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,1) returning id`, [A, product])).id;
+  supplier = (await one('des', `insert into suppliers(business_id,name) values ($1,'Mill') returning id`, [A])).id;
+}, 60_000);
+
+describe('tenant isolation', () => {
+  it('another business sees nothing', async () => {
+    for (const t of ['products', 'product_versions', 'suppliers', 'audit_logs', 'memberships']) {
+      expect(await q('bob', `select * from ${t} where business_id=$1`, [A]), t).toHaveLength(0);
+    }
+    expect(await q('outsider', 'select * from businesses')).toHaveLength(0);
+  });
+  it('cannot write into another business', async () => {
+    await expect(q('bob', `insert into products(business_id,name,sku) values ($1,'x','x')`, [A])).rejects.toThrow(/row-level security/);
+    expect(await q('bob', `update products set name='hacked' where id=$1 returning id`, [product])).toHaveLength(0);
+    expect(await q('bob', `delete from products where id=$1 returning id`, [product])).toHaveLength(0);
+  });
+  it('composite keys block cross-business links', async () => {
+    await expect(q('bob', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,9)`, [B, product])).rejects.toThrow(/foreign key/);
+    await expect(q('bob', `insert into materials(business_id,name,supplier_id) values ($1,'x',$2)`, [B, supplier])).rejects.toThrow(/foreign key/);
+  });
+  it('anonymous users have no table access', async () => {
+    await expect(q(null, 'select * from products')).rejects.toThrow(/permission denied/);
+    await expect(q(null, `select create_business('x')`)).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('roles', () => {
+  it('viewer reads but cannot write', async () => {
+    expect(await q('view', 'select * from products')).toHaveLength(1);
+    await expect(q('view', `insert into tasks(business_id,title) values ($1,'x')`, [A])).rejects.toThrow(/row-level security/);
+    expect(await q('view', `update products set name='x' returning id`)).toHaveLength(0);
+  });
+  it('financial records are hidden from design and viewer roles', async () => {
+    await q('fin', `insert into financial_entries(business_id,kind,description,amount) values ($1,'cash_on_hand','Bank',5000)`, [A]);
+    expect(await q('view', 'select * from financial_entries')).toHaveLength(0);
+    expect(await q('des', 'select * from financial_entries')).toHaveLength(0);
+    expect(await q('fin', 'select * from financial_entries')).toHaveLength(1);
+  });
+  it('nobody can self-promote', async () => {
+    expect(await q('des', `update memberships set role='owner' where user_id=$1 returning id`, [u.des])).toHaveLength(0);
+    expect(await q('admin', `update memberships set role='owner' where user_id=$1 returning id`, [u.admin])).toHaveLength(0);
+    await expect(q('admin', `insert into memberships(business_id,user_id,role) values ($1,$2,'owner')`, [A, u.outsider])).rejects.toThrow(/row-level security/);
+    await expect(q('admin', `insert into invitations(business_id,email,role) values ($1,'z@t.co','administrator')`, [A])).rejects.toThrow(/row-level security/);
+  });
+  it('keeps at least one owner', async () => {
+    await expect(q('alice', `delete from memberships where user_id=$1 and business_id=$2`, [u.alice, A])).rejects.toThrow(/at least one Owner/);
+  });
+  it('invitations only work for the invited email', async () => {
+    const inv = await one('alice', `insert into invitations(business_id,email,role) values ($1,'outsider@t.co','viewer') returning id`, [A]);
+    await expect(q('bob', `select accept_invitation($1)`, [inv.id])).rejects.toThrow(/not found/);
+    expect(await q('outsider', `select * from my_invitations()`)).toHaveLength(1);
+    await q('outsider', `select accept_invitation($1)`, [inv.id]);
+    expect(await q('outsider', 'select * from products')).toHaveLength(1);
+  });
+});
+
+describe('versions, costing and production', () => {
+  let sheet: string;
+  const po = () => `insert into production_orders(business_id,product_id,version_id,quantity) values ($1,$2,$3,50) returning id`;
+  it('rejects production on a draft version', async () => {
+    await expect(q('alice', po(), [A, product, v1])).rejects.toThrow(/approved product version/);
+  });
+  it('computes cost in NUMERIC', async () => {
+    await q('des', `insert into bom_lines(business_id,version_id,component,consumption,wastage_pct,unit_price) values
+      ($1,$2,'Shell',2.5,4,89.90),($1,$2,'Label',1,0,0.10),($1,$2,'Thread',1,0,0.20)`, [A, v1]);
+    await q('des', `insert into operations(business_id,version_id,name,minutes,rate_per_minute) values ($1,$2,'Sew',42.5,1.35)`, [A, v1]);
+    const s = await one('fin', `insert into cost_sheets(business_id,product_id,version_id,overhead_per_unit,wholesale_markup,retail_markup,vat_rate)
+      values ($1,$2,$3,35,2,2.2,15) returning *`, [A, product, v1]);
+    sheet = s.id;
+    // 2.5*1.04*89.90 + 0.30 = 234.04; 42.5*1.35 = 57.375 -> 57.38
+    expect([s.materials_cost, s.labour_cost, s.total_cost, s.wholesale_price, s.retail_price, s.retail_price_incl_vat, s.retail_margin_pct].map(String))
+      .toEqual(['234.04', '57.38', '326.42', '652.84', '1436.25', '1651.69', '77.27']);
+  });
+  it('refuses to mix currencies', async () => {
+    await expect(q('fin', `insert into cost_sheets(business_id,product_id,version_id,currency) values ($1,$2,$3,'USD')`, [A, product, v1])).rejects.toThrow(/currency/);
+  });
+  it('only admins approve, after review', async () => {
+    await expect(q('des', `update product_versions set status='approved' where id=$1`, [v1])).rejects.toThrow(/Owner or Administrator/);
+    await expect(q('alice', `update product_versions set status='approved' where id=$1`, [v1])).rejects.toThrow(/review/);
+    await q('des', `update product_versions set status='in_review' where id=$1`, [v1]);
+    await expect(q('des', `update bom_lines set unit_price=1 where version_id=$1`, [v1])).rejects.toThrow(/locked/);
+    await q('alice', `update product_versions set status='approved' where id=$1`, [v1]);
+    await expect(q('des', `update cost_sheets set status='approved' where id=$1`, [sheet])).rejects.toThrow(/approve costs/);
+    await q('fin', `update cost_sheets set status='approved' where id=$1`, [sheet]);
+  });
+  it('approved records cannot be rewritten, even by the owner', async () => {
+    await expect(q('alice', `update product_versions set design_spec='new' where id=$1`, [v1])).rejects.toThrow(/locked/);
+    await expect(q('alice', `delete from product_versions where id=$1`, [v1])).rejects.toThrow(/permanent/);
+    await expect(q('alice', `delete from bom_lines where version_id=$1`, [v1])).rejects.toThrow(/locked/);
+    await expect(q('alice', `update cost_sheets set overhead_per_unit=1 where id=$1`, [sheet])).rejects.toThrow(/locked/);
+  });
+  it('production needs approval and pins the exact version', async () => {
+    const o = await one('alice', po(), [A, product, v1]);
+    await q('alice', `update production_orders set status='pending_approval' where id=$1`, [o.id]);
+    await q('alice', `update production_orders set status='approved' where id=$1`, [o.id]);
+    await expect(q('alice', `update production_orders set quantity=500 where id=$1`, [o.id])).rejects.toThrow(/locked/);
+    const v2 = await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,2) returning id`, [A, product]);
+    await q('des', `update product_versions set status='in_review' where id=$1`, [v2.id]);
+    await q('alice', `update product_versions set status='approved' where id=$1`, [v2.id]);
+    expect((await one('alice', `select status from product_versions where id=$1`, [v1])).status).toBe('superseded');
+    expect((await one('alice', `select version_id from production_orders where id=$1`, [o.id])).version_id).toBe(v1);
+  });
+});
+
+describe('purchasing, sales and passports', () => {
+  it('purchase orders need finance approval and then lock', async () => {
+    const p = await one('des', `insert into purchase_orders(business_id,supplier_id) values ($1,$2) returning id`, [A, supplier]);
+    await q('des', `insert into po_lines(business_id,po_id,description,quantity,unit_price) values ($1,$2,'Linen',100,89.90)`, [A, p.id]);
+    await q('des', `update purchase_orders set status='pending_approval' where id=$1`, [p.id]);
+    await expect(q('des', `update purchase_orders set status='approved' where id=$1`, [p.id])).rejects.toThrow(/approve or issue/);
+    await q('fin', `update purchase_orders set status='approved' where id=$1`, [p.id]);
+    expect(String((await one('fin', `select total from purchase_orders where id=$1`, [p.id])).total)).toBe('8990.00');
+    await expect(q('fin', `insert into po_lines(business_id,po_id,description,quantity,unit_price) values ($1,$2,'x',1,1)`, [A, p.id])).rejects.toThrow(/draft/);
+  });
+  it('confirmed sales and payments are permanent', async () => {
+    const s = await one('sales', `insert into sales(business_id) values ($1) returning id`, [A]);
+    await q('sales', `insert into sale_items(business_id,sale_id,product_id,quantity,unit_price) values ($1,$2,$3,3,0.10)`, [A, s.id, product]);
+    await q('sales', `update sales set status='confirmed' where id=$1`, [s.id]);
+    await q('sales', `insert into payments(business_id,sale_id,amount) values ($1,$2,0.20)`, [A, s.id]);
+    expect(String((await one('sales', 'select balance from sale_balances where id=$1', [s.id])).balance)).toBe('0.10');
+    await expect(q('sales', `delete from sale_items where sale_id=$1`, [s.id])).rejects.toThrow(/draft/);
+    expect(await q('sales', `delete from payments returning id`)).toHaveLength(0);
+    await expect(q('alice', `delete from payments`)).rejects.toThrow(/permanent/);
+    expect(await q('bob', 'select * from sale_balances')).toHaveLength(0);
+  });
+  it('public sees only published, approved fields', async () => {
+    const p = await one('des', `insert into passports(business_id,product_id,version_id,public_fields,internal_notes)
+      values ($1,$2,$3,'{"Name":"Wrap dress"}','secret cost') returning id, code`, [A, product, v1]);
+    const pub = () => q(null, `select get_public_passport($1) as r`, [p.code]);
+    expect((await pub())[0].r).toBeNull();
+    await expect(q('des', `update passports set status='published' where id=$1`, [p.id])).rejects.toThrow(/publish/);
+    await q('alice', `update passports set status='published' where id=$1`, [p.id]);
+    const r = (await pub())[0].r;
+    expect(r.fields).toEqual({ Name: 'Wrap dress' });
+    expect(JSON.stringify(r)).not.toContain('secret');
+  });
+  it('saved snapshots and reports do not leak figures to other roles', async () => {
+    await q('alice', `insert into documents(business_id,title,kind) values ($1,'Costs','cost_sheet'),($1,'Plan','business_plan'),($1,'Pack','tech_pack')`, [A]);
+    await q('alice', `insert into assessments(business_id,kind,title,result) values ($1,'reality_check','r','{}')`, [A]);
+    await q('alice', `insert into approval_requests(business_id,title,recommendation) values ($1,'t','runway 2 months')`, [A]);
+    expect((await q('view', 'select title from documents')).map((r) => r.title)).toEqual(['Pack']);
+    expect(await q('view', 'select * from assessments')).toHaveLength(0);
+    expect(await q('view', 'select * from approval_requests')).toHaveLength(0);
+    expect(await q('fin', 'select * from documents')).toHaveLength(3);
+  });
+  it('writes an audit trail that only admins can read and nobody can edit', async () => {
+    expect((await q('alice', 'select * from audit_logs')).length).toBeGreaterThan(10);
+    expect(await q('des', 'select * from audit_logs')).toHaveLength(0);
+    await expect(q('alice', 'delete from audit_logs')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('storage', () => {
+  const put = (who: string, biz: () => string) => q(who, `insert into storage.objects(bucket_id,name) values ('business-files',$1)`, [`${biz()}/a.jpg`]);
+  it('isolates files by business and role', async () => {
+    await put('des', () => A);
+    await expect(put('view', () => A)).rejects.toThrow(/row-level security/);
+    await expect(put('bob', () => A)).rejects.toThrow(/row-level security/);
+    expect(await q('bob', 'select * from storage.objects')).toHaveLength(0);
+    expect(await q('view', 'select * from storage.objects')).toHaveLength(1);
+    expect(await q('des', 'delete from storage.objects returning id')).toHaveLength(0);
+  });
+});
