@@ -39,3 +39,10 @@ The stand-in is not Supabase: sign-up email, real Storage and the edge function 
 
 - Auth **Site URL** and redirect allow list must contain the deployed address (currently `localhost:3000`).
 - Configure custom SMTP. Supabase's built-in sender is heavily rate limited and meant for testing.
+
+## Hosting (Cloudflare Pages)
+
+Connect this repository under Workers & Pages → Create application → Pages → Import an existing Git repository.
+Framework preset `React (Vite)`, build command `npm run build`, output directory `dist`. `.node-version` sets Node 22.
+No environment variables are needed: the Supabase address and publishable key have defaults in `src/lib/supabase.ts`.
+After the first deployment, set the Supabase Auth site URL and redirect list to the Pages address.
