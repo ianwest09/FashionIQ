@@ -25,10 +25,13 @@ export function Costing() {
   const nav = useNavigate();
   const [q, setQ] = useSearchParams();
   const tab = q.get('tab') ?? 'Cost sheets';
-  const { data, error } = useLoad(() => Promise.all([list('cost_sheets', bid), list('products', bid, {}, 'name'), listVersions(bid)]), [bid]);
+  const { data, error } = useLoad(() => Promise.all([list('cost_sheets', bid), list('products', bid, {}, 'name'), listVersions(bid),
+    must<Row[]>(sb.from('pricing_defaults').select('*').eq('business_id', bid))]), [bid]);
   if (!can('costing')) return <Page title="Costing"><Card><Empty>Your role does not include costing information.</Empty></Card></Page>;
   if (!data) return <Page title="Costing"><Loading error={error} /></Page>;
-  const [sheets, products, versions] = data;
+  const [sheets, products, versions, [defaults]] = data;
+  // The business's pricing defaults pre-fill the form; every figure can still be changed per sheet.
+  const prefilled = inputs.map((f) => ({ ...f, def: defaults?.[f.name] ?? f.def }));
   const pname = (id: string) => products.find((p) => p.id === id)?.name ?? '—';
   const vno = (id: string) => versions.find((v) => v.id === id)?.version_no;
   return (
@@ -47,7 +50,7 @@ export function Costing() {
             <Form submit="Calculate" fields={[
               h.s('version_id', 'Product version', versions.map((v) => ({ value: v.id, label: `${pname(v.product_id)} · V${v.version_no} (${v.status.replace('_', ' ')})` })), { required: true }),
               h.t('name', 'Sheet name', { def: 'Standard', required: true }), h.s('currency', 'Currency', ['ZAR', 'USD', 'EUR', 'GBP', 'BWP', 'NAD'], { required: true, def: business!.currency }),
-              ...inputs, h.n('vat_rate', 'VAT % added to retail', { required: true, def: business!.vat_registered ? String(business!.vat_rate) : '0' }),
+              ...prefilled, h.n('vat_rate', 'VAT % added to retail', { required: true, def: business!.vat_registered ? String(business!.vat_rate) : '0' }),
             ]} onSubmit={async (v) => {
               const version = versions.find((x) => x.id === v.version_id)!;
               const s = await must<Row>(sb.from('cost_sheets').insert({ ...v, business_id: bid, product_id: version.product_id }).select().single());

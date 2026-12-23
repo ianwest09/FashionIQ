@@ -4,8 +4,59 @@ import { list, must, sb, type Row } from '../lib/supabase';
 import { ROLES, type Role } from '../lib/roles';
 import { date, label } from '../lib/format';
 import { CURRENCIES } from '../resources';
-import { Alert, Badge, Card, Form, Modal, Page, useAction, useLoad } from '../ui/kit';
+import { fieldHelpers as h } from '../resources';
+import { Alert, Badge, Card, Form, Loading, Modal, Page, useAction, useLoad } from '../ui/kit';
 import { Invitations, NewBusinessForm } from './Auth';
+
+function Logo() {
+  const { business, bid, refresh } = useApp();
+  const action = useAction(() => { refresh(); });
+  const { data: url } = useLoad(async () => business!.logo_path ? (await sb.storage.from('business-files').createSignedUrl(business!.logo_path, 3600)).data?.signedUrl : '', [business!.logo_path]);
+  const save = (logo_path: string | null) => must(sb.from('businesses').update({ logo_path }).eq('id', bid).select().single());
+  // Shrunk before upload to save mobile data; PNG keeps a transparent background.
+  const upload = (file: File) => action.run(async () => {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 600 / Math.max(img.width, img.height));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => b ? ok(b) : no(new Error('Could not read that image.')), 'image/png'));
+    const path = `${bid}/brand/logo-${Date.now()}.png`;
+    const { error } = await sb.storage.from('business-files').upload(path, blob, { contentType: 'image/png' });
+    if (error) throw new Error(error.message);
+    await save(path);
+  });
+  return (
+    <div className="logo-setting">
+      {url && business!.logo_path ? <img src={url} alt="Business logo" /> : <span className="muted">No logo</span>}
+      <div className="actions">
+        <label className="button">{action.busy ? 'Uploading…' : 'Upload logo'}<input type="file" name="logo" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>
+        {business!.logo_path && <button onClick={() => action.run(() => save(null))}>Remove logo</button>}
+      </div>
+      <Alert error={action.error} />
+    </div>
+  );
+}
+
+function PricingDefaults() {
+  const { bid } = useApp();
+  const { data, error, reload } = useLoad(() => must<Row[]>(sb.from('pricing_defaults').select('*').eq('business_id', bid)), [bid]);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Card title="Pricing defaults">
+      <p className="muted">These pre-fill each new cost sheet. Existing cost sheets do not change.</p>
+      {!data ? <Loading error={error} /> : <Form key={data[0]?.updated_at ?? 'new'} submit="Save pricing defaults" initial={data[0]} fields={[
+        h.s('pricing_method', 'Set prices by', [{ value: 'markup', label: 'Markup' }, { value: 'margin', label: 'Target margin' }], { required: true, def: 'markup' }),
+        h.n('wholesale_markup', 'Wholesale markup (× cost)', { required: true, def: '2' }), h.n('retail_markup', 'Retail markup (× wholesale)', { required: true, def: '2' }),
+        h.n('target_wholesale_margin', 'Target wholesale margin %'), h.n('target_retail_margin', 'Target retail margin %'),
+        h.n('overhead_per_unit', 'Overhead per garment', { required: true, def: '0' }),
+      ]} onSubmit={async (v) => {
+        await must(sb.from('pricing_defaults').upsert({ ...v, business_id: bid, updated_at: new Date().toISOString() }, { onConflict: 'business_id' }).select().single());
+        setSaved(true); reload();
+      }} />}
+      {saved && <p className="muted" role="status">Pricing defaults saved.</p>}
+    </Card>
+  );
+}
 
 /** Permissions add up across roles. Viewer means read only, so it stands alone. */
 function RolePicker({ options, value, onChange }: { options: readonly Role[]; value: Role[]; onChange: (r: Role[]) => void }) {
@@ -34,8 +85,8 @@ export default function Settings() {
   const audit = useLoad(async () => can('admin') ? must<Row[]>(sb.from('audit_logs').select('*').eq('business_id', bid).order('id', { ascending: false }).limit(30)) : [], [bid, mine]);
   const assignable = ROLES.filter((r) => owner || (r !== 'owner' && r !== 'administrator'));
   const exportData = () => action.run(async () => {
-    const tables = ['brands', 'collections', 'products', 'product_versions', 'materials', 'bom_lines', 'operations', 'measurement_points', 'samples', 'cost_sheets', 'suppliers', 'quotations', 'purchase_orders', 'po_lines', 'production_orders', 'inspections', 'defects', 'customers', 'sales', 'sale_items', 'payments', 'inventory_items', 'inventory_movements', 'feedback', 'passports', 'financial_entries', 'research_notes', 'strategy_items', 'customer_personas'];
-    const out: Row = { business, exported_at: new Date().toISOString() };
+    const tables = ['brands', 'collections', 'products', 'product_versions', 'materials', 'bom_lines', 'operations', 'measurement_points', 'samples', 'cost_sheets', 'suppliers', 'quotations', 'purchase_orders', 'po_lines', 'production_orders', 'inspections', 'defects', 'customers', 'sales', 'sale_items', 'payments', 'inventory_items', 'inventory_movements', 'feedback', 'passports', 'financial_entries', 'research_notes', 'strategy_items', 'customer_personas', 'documents', 'pricing_scenarios'];
+    const out: Row = { business, exported_at: new Date().toISOString(), pricing_defaults: await must(sb.from('pricing_defaults').select('*').eq('business_id', bid)) };
     for (const t of tables) out[t] = await list(t, bid);
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'fashioniq-export.json' });
     a.click(); URL.revokeObjectURL(a.href);
@@ -51,6 +102,23 @@ export default function Settings() {
           { name: 'email', label: 'Business email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'address', label: 'Address', type: 'textarea' },
         ]} onSubmit={async (v) => { await must(sb.from('businesses').update(v).eq('id', bid).select().single()); await refresh(); }} />
       </Card>}
+      {can('admin') && <Card title="Documents and branding">
+        <Logo />
+        <Form key={`doc${business!.updated_at}`} submit="Save document settings" initial={business!} fields={[
+          { name: 'document_prefix', label: 'Reference prefix', required: true, hint: 'Up to 8 letters or numbers, e.g. FIQ gives FIQ-PO-0001.' },
+          { name: 'document_start', label: 'Start numbering at', type: 'number', required: true, hint: 'Numbers already issued do not change.' },
+          { name: 'brand_primary', label: 'Header colour', type: 'color', required: true }, { name: 'brand_accent', label: 'Section line colour', type: 'color', required: true },
+          { name: 'measurement_unit', label: 'Measurements for new products', type: 'select', required: true, options: [{ value: 'cm', label: 'Centimetres' }, { value: 'in', label: 'Inches' }], hint: 'Existing versions keep their unit.' },
+          { name: 'default_payment_terms', label: 'Default payment terms', type: 'textarea', hint: 'Pre-fills new purchase orders.' },
+          { name: 'document_footer', label: 'Document footer', type: 'textarea' },
+        ]} onSubmit={async (v) => {
+          const prefix = String(v.document_prefix).trim().toUpperCase();
+          if (!/^[A-Z0-9]{1,8}$/.test(prefix)) throw new Error('The prefix can only have 1 to 8 letters or numbers.');
+          if (!/^[1-9]\d{0,5}$/.test(String(v.document_start))) throw new Error('Start numbering at a whole number from 1 to 999999.');
+          await must(sb.from('businesses').update({ ...v, document_prefix: prefix }).eq('id', bid).select().single()); await refresh();
+        }} />
+      </Card>}
+      {can('finance') && <PricingDefaults />}
       <Card title="Team">
         <ul className="feed">{team.data?.members.map((m) => {
           const editable = can('admin') && m.user_id !== session!.user.id && (owner || !m.roles.some((r: Role) => r === 'owner' || r === 'administrator'));

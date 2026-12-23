@@ -2,7 +2,7 @@
 
 Generated from `supabase/migrations/` by `npm run docs:db`. Do not edit by hand.
 
-46 tables, all with row level security. Money is `numeric`; cross-business links are blocked by composite foreign keys on `(business_id, id)`.
+49 tables, all with row level security. Money is `numeric`; cross-business links are blocked by composite foreign keys on `(business_id, id)`.
 
 ## Relationships
 
@@ -305,6 +305,14 @@ Indexes:
 | business_type | text |  |  |
 | tax_reference | text |  |  |
 | website | text |  |  |
+| logo_path | text |  |  |
+| brand_primary | text | yes | `'#1b2a41'::text` |
+| brand_accent | text | yes | `'#b06a45'::text` |
+| measurement_unit | text | yes | `'cm'::text` |
+| default_payment_terms | text |  |  |
+| document_prefix | text | yes | `'FIQ'::text` |
+| document_start | integer | yes | `1` |
+| document_footer | text |  |  |
 
 Foreign keys:
 - `FOREIGN KEY (created_by) REFERENCES auth.users(id)`
@@ -562,6 +570,40 @@ Indexes:
 - `defects (business_id, order_id)`
 - `defects (id)` unique
 
+### document_counters
+
+| Column | Type | Required | Default |
+|---|---|---|---|
+| business_id | uuid | yes |  |
+| code | text | yes |  |
+| last_no | integer | yes |  |
+
+Foreign keys:
+- `FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE`
+
+No direct access from the app.
+
+Indexes:
+- `document_counters (business_id, code)` unique
+
+### document_references
+
+| Column | Type | Required | Default |
+|---|---|---|---|
+| business_id | uuid | yes |  |
+| kind | text | yes |  |
+| source_id | uuid | yes |  |
+| reference | text | yes |  |
+| issued_at | timestamp with time zone | yes | `now()` |
+
+Foreign keys:
+- `FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE`
+
+No direct access from the app.
+
+Indexes:
+- `document_references (business_id, kind, source_id)` unique
+
 ### documents
 
 | Column | Type | Required | Default |
@@ -576,6 +618,8 @@ Indexes:
 | created_at | timestamp with time zone | yes | `now()` |
 | updated_at | timestamp with time zone | yes | `now()` |
 | deleted_at | timestamp with time zone |  |  |
+| reference | text |  |  |
+| version | integer |  |  |
 
 Foreign keys:
 - `FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE`
@@ -584,7 +628,7 @@ Foreign keys:
 Access rules (row level security):
 - DELETE: `private.allowed(business_id, 'admin'::text)`
 - INSERT: `private.allowed(business_id, 'work'::text)`
-- SELECT: `(private.is_member(business_id) AND CASE WHEN (kind = ANY (ARRAY['tech_pack'::text, 'measurement_chart'::text, 'production_sheet'::text])) THEN private.allowed(business_id, 'techpack'::text) WHEN (kind = 'qc_report'::text) THEN private.allowed(business_id, 'quality_read'::text) ELSE ((created_by = auth.uid()) OR ((kind = ANY (ARRAY['cost_sheet'::text, 'pricing_report'::text, 'quotation'::text, 'supplier_comparison'::text, 'purchase_order'::text])) AND private.allowed(business_id, 'costing'::text)) OR ((kind = ANY (ARRAY['business_plan'::text, 'report'::text])) AND private.allowed(business_id, 'money_read'::text)) OR (kind = ANY (ARRAY['product_brief'::text, 'passport'::text]))) END)`
+- SELECT: `(private.is_member(business_id) AND CASE WHEN (kind = ANY (ARRAY['tech_pack'::text, 'measurement_chart'::text, 'production_sheet'::text])) THEN private.allowed(business_id, 'techpack'::text) WHEN (kind = 'qc_report'::text) THEN private.allowed(business_id, 'quality_read'::text) WHEN (kind = ANY (ARRAY['cost_sheet'::text, 'pricing_report'::text, 'quotation'::text, 'supplier_comparison'::text, 'purchase_order'::text])) THEN private.allowed(business_id, 'costing'::text) ELSE ((created_by = auth.uid()) OR ((kind = ANY (ARRAY['business_plan'::text, 'report'::text])) AND private.allowed(business_id, 'money_read'::text)) OR (kind = ANY (ARRAY['product_brief'::text, 'passport'::text]))) END)`
 - UPDATE: `private.allowed(business_id, 'work'::text)`
 
 Indexes:
@@ -873,7 +917,7 @@ Foreign keys:
 Access rules (row level security):
 - DELETE: `private.allowed(business_id, 'admin'::text)`
 - INSERT: `private.allowed(business_id, 'material'::text)`
-- SELECT: `private.allowed(business_id, 'read'::text)`
+- SELECT: `private.allowed(business_id, 'techpack'::text)`
 - UPDATE: `private.allowed(business_id, 'material'::text)`
 
 Indexes:
@@ -1085,6 +1129,30 @@ Indexes:
 - `po_lines (business_id, po_id)`
 - `po_lines (id)` unique
 
+### pricing_defaults
+
+| Column | Type | Required | Default |
+|---|---|---|---|
+| business_id | uuid | yes |  |
+| pricing_method | text | yes | `'markup'::text` |
+| wholesale_markup | numeric(8,4) | yes | `2` |
+| retail_markup | numeric(8,4) | yes | `2` |
+| target_wholesale_margin | numeric(6,3) |  |  |
+| target_retail_margin | numeric(6,3) |  |  |
+| overhead_per_unit | numeric(14,2) | yes | `0` |
+| updated_at | timestamp with time zone | yes | `now()` |
+
+Foreign keys:
+- `FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE`
+
+Access rules (row level security):
+- INSERT: `private.allowed(business_id, 'finance'::text)`
+- SELECT: `private.allowed(business_id, 'costing'::text)`
+- UPDATE: `private.allowed(business_id, 'finance'::text)`
+
+Indexes:
+- `pricing_defaults (business_id)` unique
+
 ### pricing_scenarios
 
 | Column | Type | Required | Default |
@@ -1143,6 +1211,7 @@ Indexes:
 | colour_spec | text |  |  |
 | label_trim_spec | text |  |  |
 | packaging_spec | text |  |  |
+| measurement_unit | text | yes |  |
 
 Foreign keys:
 - `FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE`
@@ -1201,7 +1270,7 @@ Indexes:
 |---|---|---|---|
 | id | uuid | yes | `gen_random_uuid()` |
 | business_id | uuid | yes |  |
-| number | text | yes | `('PR-'::text \|\| upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 8)))` |
+| number | text | yes |  |
 | product_id | uuid | yes |  |
 | version_id | uuid | yes |  |
 | manufacturer_id | uuid |  |  |
@@ -1308,7 +1377,7 @@ Indexes:
 |---|---|---|---|
 | id | uuid | yes | `gen_random_uuid()` |
 | business_id | uuid | yes |  |
-| number | text | yes | `('PO-'::text \|\| upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 8)))` |
+| number | text | yes |  |
 | supplier_id | uuid | yes |  |
 | quotation_id | uuid |  |  |
 | currency | character(3) | yes | `'ZAR'::bpchar` |
@@ -1468,7 +1537,7 @@ Indexes:
 |---|---|---|---|
 | id | uuid | yes | `gen_random_uuid()` |
 | business_id | uuid | yes |  |
-| number | text | yes | `('SO-'::text \|\| upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 8)))` |
+| number | text | yes |  |
 | customer_id | uuid |  |  |
 | channel | text |  |  |
 | sale_date | date | yes | `CURRENT_DATE` |

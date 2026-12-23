@@ -275,3 +275,66 @@ describe('storage', () => {
     expect(await q('des', 'delete from storage.objects returning id')).toHaveLength(0);
   });
 });
+
+describe('settings, references and material prices', () => {
+  const ref = (who: string, kind: string, source: string, b = A) => q(who, 'select issue_reference($1,$2,$3) as r', [b, kind, source]).then((x) => x[0].r as string);
+
+  it('Sales sees materials without any price', async () => {
+    await q('des', `insert into materials(business_id,name,composition,unit_price) values ($1,'Linen','100% linen',89.9)`, [A]);
+    expect(await q('sales', 'select * from materials')).toHaveLength(0);
+    expect(await q('sales', 'select * from material_prices')).toHaveLength(0);
+    const rows = await q('sales', 'select * from material_summaries($1)', [A]);
+    expect(rows.map((r) => r.name)).toContain('Linen');
+    expect(Object.keys(rows[0]).join()).not.toMatch(/price|currency/);
+    expect((await q('view', 'select * from materials')).length).toBeGreaterThan(0);
+    expect(await q('bob', 'select * from material_summaries($1)', [A])).toHaveLength(0);
+  });
+  it('gives each record one sequential reference, per business', async () => {
+    await q('alice', `update businesses set document_prefix='ATA', document_start=100 where id=$1`, [A]);
+    const first = await ref('des', 'product_brief', product);
+    expect(first).toBe('ATA-PB-0100');
+    expect(await ref('view', 'product_brief', product)).toBe(first);
+    const other = (await one('des', `insert into products(business_id,name,sku) values ($1,'Two','T2') returning id`, [A])).id;
+    expect(await ref('des', 'product_brief', other)).toBe('ATA-PB-0101');
+    expect(await ref('bob', 'business_plan', B, B)).toBe('FIQ-BP-0001');
+  });
+  it('refuses references for other businesses or without the role', async () => {
+    await expect(ref('bob', 'product_brief', product)).rejects.toThrow(/role does not include/);
+    await expect(ref('bob', 'product_brief', product, B)).rejects.toThrow(/not found/);
+    await expect(ref('sales', 'tech_pack', v1)).rejects.toThrow(/role does not include/);
+    await expect(q('alice', 'select * from document_counters')).rejects.toThrow(/permission denied/);
+    await expect(q('alice', `select private.next_reference($1,'PO')`, [B])).rejects.toThrow(/permission denied/);
+    await expect(q(null, `select issue_reference($1,'business_plan',$1)`, [A])).rejects.toThrow(/permission denied/);
+  });
+  it('numbers new orders and sales in sequence', async () => {
+    const po = () => one('alice', `insert into purchase_orders(business_id,supplier_id) values ($1,$2) returning id, number`, [A, supplier]);
+    const a = await po(), b = await po();
+    expect([a.number, b.number]).toEqual(['ATA-PO-0100', 'ATA-PO-0101']);
+    expect(await ref('alice', 'purchase_order', a.id)).toBe(a.number);
+    expect((await one('alice', `insert into sales(business_id) values ($1) returning number`, [A])).number).toBe('ATA-SO-0100');
+  });
+  it('numbers saved copies and keeps them fixed', async () => {
+    const save = () => one('des', `insert into documents(business_id,title,kind,content) values ($1,'t','product_brief','{"reference":"ATA-PB-0100"}') returning id, version`, [A]);
+    const one_ = await save(), two = await save();
+    expect([one_.version, two.version]).toEqual([1, 2]);
+    expect((await one('des', `update documents set version=9 where id=$1 returning version`, [two.id])).version).toBe(2);
+  });
+  it('keeps each version in the unit it was created with', async () => {
+    await q('alice', `update businesses set measurement_unit='in' where id=$1`, [A]);
+    const p = (await one('des', `insert into products(business_id,name,sku) values ($1,'Inch','IN') returning id`, [A])).id;
+    expect((await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,1) returning measurement_unit`, [A, p])).measurement_unit).toBe('in');
+    expect((await one('des', 'select measurement_unit from product_versions where id=$1', [v1])).measurement_unit).toBe('cm');
+  });
+  it('lets only administrators change settings and the logo, and finance the pricing defaults', async () => {
+    expect(await q('des', `update businesses set document_footer='x' where id=$1 returning id`, [A])).toHaveLength(0);
+    await expect(q('alice', `update businesses set logo_path=$2 where id=$1`, [A, `${B}/brand/x.png`])).rejects.toThrow(/logo_check/);
+    const put = (who: string) => q(who, `insert into storage.objects(bucket_id,name) values ('business-files',$1)`, [`${A}/brand/${who}.png`]);
+    await expect(put('des')).rejects.toThrow(/row-level security/);
+    await put('admin');
+    expect(await q('des', `update storage.objects set name=name where name like '%/brand/%' returning id`)).toHaveLength(0);
+    await expect(q('des', `insert into pricing_defaults(business_id) values ($1)`, [A])).rejects.toThrow(/row-level security/);
+    await q('fin', `insert into pricing_defaults(business_id,overhead_per_unit) values ($1,35)`, [A]);
+    expect(await q('sales', 'select * from pricing_defaults')).toHaveLength(0);
+    expect(await q('des', 'select * from pricing_defaults')).toHaveLength(1);
+  });
+});

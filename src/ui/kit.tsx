@@ -78,7 +78,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 export interface FieldDef {
-  name: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'email' | 'url' | 'password';
+  name: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'email' | 'url' | 'password' | 'color';
   options?: (string | { value: string; label: string })[]; required?: boolean; hint?: string; def?: unknown; wide?: boolean;
 }
 

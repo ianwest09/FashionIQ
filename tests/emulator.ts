@@ -42,7 +42,7 @@ export async function startEmulator(port = 54321) {
         const fn = path.split('/').pop()!;
         const keys = Object.keys(body);
         const call = `public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')})`;
-        const set = fn === 'my_invitations' || fn === 'version_summaries';
+        const set = ['my_invitations', 'version_summaries', 'material_summaries'].includes(fn);
         const rows = await as<any>(db, uid, set ? `select coalesce(json_agg(t),'[]') as r from ${call} t` : `select to_json(${call}) as r`, keys.map((k) => body[k]));
         return send(200, rows[0].r);
       }
@@ -90,14 +90,18 @@ export async function startEmulator(port = 54321) {
       }
       if (path.startsWith('/storage/v1/object/sign/')) {
         const key = path.replace('/storage/v1/object/sign/business-files/', '');
-        const rows = await as(db, uid, `select 1 from storage.objects where name=$1`, [key]);
-        if (req.method === 'POST') return rows.length ? send(200, { signedURL: `/object/sign/business-files/${key}?token=t` }) : send(400, { message: 'not found' });
-        res.writeHead(200, { ...headers, 'Content-Type': 'image/jpeg' }); return res.end(files.get(key));
+        // Creating a link needs read access; opening it needs only the link, as with real signed URLs.
+        if (req.method === 'POST') return (await as(db, uid, `select 1 from storage.objects where name=$1`, [key])).length ? send(200, { signedURL: `/object/sign/business-files/${key}?token=t` }) : send(400, { message: 'not found' });
+        if (url.searchParams.get('token') !== 't') return send(400, { message: 'bad token' });
+        res.writeHead(200, { ...headers, 'Content-Type': key.endsWith('.png') ? 'image/png' : 'image/jpeg' }); return res.end(files.get(key));
       }
       if (path.startsWith('/storage/v1/object/business-files/')) {
         const key = path.replace('/storage/v1/object/business-files/', '');
         await as(db, uid, `insert into storage.objects(bucket_id,name) values ('business-files',$1)`, [key]);
-        files.set(key, raw); return send(200, { Key: key });
+        // supabase-js sends uploads as multipart form data; keep only the file.
+        const type = req.headers['content-type'] ?? '';
+        const part = type.startsWith('multipart/') ? [...(await new Response(raw, { headers: { 'content-type': type } }).formData()).values()].find((v) => typeof v !== 'string') as Blob : null;
+        files.set(key, part ? Buffer.from(await part.arrayBuffer()) : raw); return send(200, { Key: key });
       }
       send(404, { message: 'not emulated' });
     } catch (e) {

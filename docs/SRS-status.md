@@ -43,3 +43,12 @@ Several roles per person (permissions add up); no tech pack access for people wh
 - Viewer is read-only and cannot be combined with another role.
 - Sales combined with another role (other than Viewer) gets that role's tech pack access.
 - Sales still sees version numbers, approval status, the materials library and product briefs.
+
+## Settings and documents (23 December 2026)
+
+- Settings: logo, document colours, measurement unit, default payment terms, pricing defaults, reference prefix, starting number, footer.
+- All 13 document types show business identity, reference, date, version, product or counterparty, and approval; each exports to CSV.
+- Purchase orders, production orders and sales are numbered in sequence. Existing numbers are kept.
+- Material purchase prices are hidden from a person whose only working role is Sales.
+- Tested locally only. `supabase/migrations/20261223120000_settings_documents.sql` is not yet applied to the live database,
+  and the app needs it.

@@ -32,10 +32,10 @@ Nothing has been hosted and no money has been spent. From now on, live actions w
 ### Conflicts and ambiguities
 | ID | Issue | Proposed handling |
 |---|---|---|
-| Q-1 | SRS 1.0 makes release R1 a downloadable toolkit. This brief's Phase 1 is the app and does not mention a toolkit. | Treat this brief's phases as current; keep the toolkit as optional task T-11.4. **Needs your decision.** |
+| Q-1 | SRS 1.0 makes release R1 a downloadable toolkit. This brief's Phase 1 is the app and does not mention a toolkit. | **Decided 23 Dec:** app first, toolkit later (T-11.4). |
 | Q-2 | The brief prefers React or Next.js. The build is React with Vite. | Keep Vite: static files, cheaper to host, less data on a phone. |
 | Q-3 | SRS gives Viewers read access to financial reports; the build hides them. | Keep hidden until you say otherwise. |
-| Q-4 | Sales cannot open tech packs but can see material purchase prices. | Recommend hiding prices from Sales. **Needs your decision.** |
+| Q-4 | Sales cannot open tech packs but can see material purchase prices. | **Decided 23 Dec:** hidden. Built and tested; not yet applied to the live database. |
 | Q-5 | "PDF export" is done through the browser's Save as PDF. | Keep unless you want one-tap file download. |
 | Q-6 | Terms acceptance at sign-up has no terms to accept. | **Needs your text** (and a privacy notice for POPIA). |
 | Q-7 | The SRS copy stops inside the production stages list. | **Needs the rest of the SRS.** |
@@ -48,12 +48,12 @@ browser. Nothing has been tried by a person on the live project or on the Redmi 
 |---|---|---|
 | 1 | Register and log in | Passes local; live untested and limited by email setup (R-01) |
 | 2 | Create a business | Passes local |
-| 3 | Manage business settings | Partial: see T-05.1 |
-| 4 | Create and manage a brand | Passes local; no logo upload |
+| 3 | Manage business settings | Passes local; AI settings wait for a provider (T-10.1) |
+| 4 | Create and manage a brand | Passes local |
 | 5–8 | Products, versions, materials, BOM | Passes local |
 | 9–10 | Product cost and selling price | Passes local and unit tests |
 | 11 | Save and retrieve records | Passes local |
-| 12 | Generate business documents | Partial: missing reference numbers; only the tech pack view is browser-tested |
+| 12 | Generate business documents | Passes local: all 13 types in the browser; PDF is the browser's Save as PDF, not tried on a phone |
 | 13–14 | Isolation and permissions | Passes database tests |
 | 15 | Works on Android | Phone-sized browser only; not tried on a device |
 | 16 | Usable without AI | Passes: rule analyst needs no provider |
@@ -62,13 +62,12 @@ browser. Nothing has been tried by a person on the live project or on the Redmi 
 ### Missing or partial against the brief
 | Area | Gap |
 |---|---|
-| Settings (§10) | Logos, brand colours, payment terms, pricing defaults, measurement units, document numbering and footer, AI settings |
-| Documents (§9) | Reference number and date rule not applied to every document; no logo; spreadsheet export is CSV from lists only |
+| Settings (§10) | AI settings; brand colours apply to documents only, not the app |
+| Documents (§9) | Spreadsheet export is CSV, not a native spreadsheet file; no one-tap PDF |
 | Commercial | Overhead is one figure per garment, with no allocation from rent, power and so on; no cash flow plan |
 | Product | No drawing, pattern or CLO3D export uploads; one image per product; no collection budget; no leather or interlining category |
 | Sales | No discounts on sales, reserved stock or sales attribution |
 | Platform | No notifications; lessons are in code, not a database table; no imperial units |
-| Untested workflows (§12) | Recording a quotation and generating a cost report have no browser test |
 | Deliverables (§19) | User guide, administrator guide, deployment guide, security review, performance notes, release report |
 
 ## 3. Architecture
@@ -128,18 +127,18 @@ Built work is REVIEW REQUIRED: only you can mark it APPROVED.
 ### Remaining, in proposed order
 | Task | Workstream and description | Depends on | Deliverable and acceptance | Testing | Status |
 |---|---|---|---|---|---|
-| T-01.1 | 01 Settle Q-1 to Q-7 | — | Decisions recorded here | — | BLOCKED (owner) |
-| T-05.1 | 05 Settings: logos, colours, units, terms, pricing defaults, numbering, footer | — | Each setting saves and takes effect | Database, browser | NOT STARTED |
-| T-11.1 | 11 Document identity: logo, reference, date, version, approval on all 13 outputs | T-05.1 | Every output shows the §9 fields | Browser test per type | NOT STARTED |
-| T-12.1 | 12 Browser tests for quotation, cost report and every document | T-11.1 | All §12 examples pass | Browser | NOT STARTED |
+| T-01.1 | 01 Settle Q-2, Q-3, Q-5 to Q-7 | — | Decisions recorded here | — | BLOCKED (owner) |
+| T-05.1 | 05 Settings: logos, colours, units, terms, pricing defaults, numbering, footer | — | Each setting saves and takes effect | Database, browser | REVIEW REQUIRED |
+| T-11.1 | 11 Document identity: logo, reference, date, version, approval on all 13 outputs | T-05.1 | Every output shows the §9 fields | Browser test per type | REVIEW REQUIRED |
+| T-12.1 | 12 Browser tests for quotation, cost report and every document | T-11.1 | All §12 examples pass | Browser | REVIEW REQUIRED |
 | T-07.1 | 07 Overhead allocation and cash flow plan | T-05.1 | Per-unit overhead derived from monthly costs, shown with its assumptions | Unit, database | NOT STARTED |
 | T-06.1 | 06 File uploads: drawings, patterns, CLO3D exports, more images; more material categories; collection budget | T-05.1 | Files private per business and role; tech pack shows images | Storage permission tests | NOT STARTED |
 | T-09.1 | 09 Sale discounts, reserved stock, sales attribution | — | Totals and availability correct | Unit, database | NOT STARTED |
 | T-05.2 | 05 In-app notifications | — | Pending approvals and due dates, per role | Database, browser | NOT STARTED |
 | T-05.3 | 05 Smaller first download (about 209 kB compressed JavaScript today) | — | Screens load on demand | Build size, browser | NOT STARTED |
 | T-04.1 | 04 Security review and POPIA checklist (not a legal assessment) | T-06.1 | Written findings, defects logged | Permission tests | NOT STARTED |
-| T-13.1 | 13 Host on Cloudflare Pages | Authorisation | Public address; installs on your phone | Smoke test | BLOCKED (owner) |
-| T-13.2 | 13 Email sender and auth site addresses | T-13.1, an email provider account | Outside address can register and reset a password | Live test | BLOCKED (owner) |
+| T-13.1 | 13 Host on Cloudflare Pages | Permission given; needs a Cloudflare account | Public address; installs on your phone | Smoke test | BLOCKED (account access) |
+| T-13.2 | 13 Email sender and auth site addresses | T-13.1, an email provider account | Outside address can register and reset a password | Live test | BLOCKED (email provider account) |
 | T-13.3 | 13 Backup and restore routine | — | A restore is rehearsed successfully | Restore drill | NOT STARTED |
 | T-10.1 | 10 Connect an AI provider and add AI settings | Provider key | Answers labelled unverified; app fine if provider fails | Live test | BLOCKED (owner) |
 | T-12.2 | 12 Real-device test on the Redmi Note 10 Pro | T-13.2 | You complete the §12 workflows | Manual | BLOCKED (T-13.2) |
@@ -169,6 +168,10 @@ Workstream 02 (design) continues inside each task; its existing colour and type 
 | D-05 | 23 Dec 2026 | Finance approves but cannot edit purchase orders | Separation of duties | Yes |
 | D-06 | 23 Dec 2026 | Several roles per person; Viewer stands alone | SRS; stops Viewer lifting the Sales restriction | Roles yes; Viewer rule not yet |
 | D-07 | 23 Dec 2026 | No further live deployment or account changes without authorisation | Brief §14 and §20 | — |
+| D-08 | 23 Dec 2026 | App first; toolkit later | Owner's choice (Q-1) | Yes |
+| D-09 | 23 Dec 2026 | Material purchase prices hidden from Sales | Owner's choice (Q-4) | Yes |
+| D-10 | 23 Dec 2026 | Hosting and email set-up permitted | Needed for launch; no paid service approved | Yes |
+| D-11 | 23 Dec 2026 | A document's version is its saved-copy number; product and cost versions are shown separately | Live documents change with their records | Not yet |
 
 ### Risk register
 | ID | Risk | Likelihood / impact | Response |
@@ -194,6 +197,7 @@ Workstream 02 (design) continues inside each task; its existing colour and type 
 | `e0c1f04`, `cf2f10f` | First build and live schema |
 | `a86055b`, `083be07` | SRS 1.0 alignment |
 | `ef8c93a` | Several roles; Sales restriction |
+| This change | Settings, document identity and numbering, Sales price restriction. Live migration not applied. |
 
 No release has been made.
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../lib/context';
-import { list, listVersions, must, sb, type Row } from '../lib/supabase';
+import { list, listMaterials, listVersions, must, sb, type Row } from '../lib/supabase';
 import { validateProduct } from '../lib/analysis';
 import { D, labourCost, materialsCost } from '../lib/calc';
 import { date, label, money } from '../lib/format';
@@ -19,7 +19,7 @@ const productFields = (collections: Row[]): FieldDef[] => [
 ];
 
 export function Products() {
-  const { bid } = useApp();
+  const { bid, can } = useApp();
   const nav = useNavigate();
   const [q, setQ] = useSearchParams();
   const tab = q.get('tab') ?? 'Library';
@@ -32,9 +32,21 @@ export function Products() {
         empty="No products yet. Add your first style to start a version, tech pack and cost sheet."
         columns={[{ key: 'name', label: 'Product' }, { key: 'sku', label: 'SKU' }, { key: 'collection_id', label: 'Collection', render: (r) => collections?.find((c) => c.id === r.collection_id)?.name ?? '—' }, { key: 'status', label: 'Status', kind: 'badge' }]} />}
       {tab === 'Collections' && <Resource {...R.collections} />}
-      {tab === 'Materials' && <Resource {...R.materials} rowActions={(r) => <button className="ghost" onClick={() => setHistory(r)}>Price history</button>} />}
+      {tab === 'Materials' && (can('techpack') ? <Resource {...R.materials} rowActions={(r) => <button className="ghost" onClick={() => setHistory(r)}>Price history</button>} /> : <MaterialSummaries />)}
       {history && <PriceHistory material={history} onClose={() => setHistory(null)} />}
     </Page>
+  );
+}
+
+function MaterialSummaries() {
+  const { bid } = useApp();
+  const { data, error } = useLoad(() => listMaterials(bid), [bid]);
+  return (
+    <Card title="Materials library">
+      <p className="muted">Your role does not include purchase prices.</p>
+      {!data ? <Loading error={error} /> : !data.length ? <Empty>No materials library yet.</Empty>
+        : <ul className="feed">{data.map((m) => <li key={m.id}><Badge value={m.category} /><span><strong>{m.name}</strong>{m.composition && ` · ${m.composition}`}{m.colour && ` · ${m.colour}`}</span>{m.care && <span className="muted">{m.care}</span>}</li>)}</ul>}
+    </Card>
   );
 }
 
@@ -54,12 +66,13 @@ const SPEC: FieldDef[] = [
   h.ta('design_spec', 'Design: silhouette, details, colourways'), h.ta('construction_spec', 'Construction: assembly, seams, finishes'),
   h.ta('material_spec', 'Materials: fabric requirements and substitutes'), h.ta('technical_spec', 'Technical: pattern notes, artwork, labels, placement'),
   h.ta('colour_spec', 'Colours and colourway references'), h.ta('label_trim_spec', 'Labels and trims'), h.ta('packaging_spec', 'Packaging'),
-  h.ta('care_instructions', 'Care instructions'), h.t('size_range', 'Sizes (comma separated)', { hint: 'e.g. XS,S,M,L,XL' }), h.t('base_size', 'Base / sample size'), h.ta('notes', 'Notes'),
+  h.ta('care_instructions', 'Care instructions'), h.s('measurement_unit', 'Measurements are in', [{ value: 'cm', label: 'Centimetres' }, { value: 'in', label: 'Inches' }], { required: true, def: 'cm', hint: 'Changing this relabels the figures. It does not convert them.' }), h.t('size_range', 'Sizes (comma separated)', { hint: 'e.g. XS,S,M,L,XL' }), h.t('base_size', 'Base / sample size'), h.ta('notes', 'Notes'),
 ];
 export const sizesOf = (v: Row) => String(v.size_range ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-export const graded = (p: Row, sizes: string[], base: string) => {
+export const graded = (p: Row, sizes: string[], base: string, unit = 'cm') => {
+  const places = unit === 'in' ? 2 : 1;
   const b = Math.max(sizes.indexOf(base), 0);
-  return sizes.map((_, i) => D(p.base_value).plus(D(p.grade_step).times(i - b)).toFixed(1));
+  return sizes.map((_, i) => D(p.base_value).plus(D(p.grade_step).times(i - b)).toFixed(places));
 };
 
 function Image({ product, reload }: { product: Row; reload: () => void }) {
@@ -107,10 +120,11 @@ export function ProductDetail() {
   const v: Row | undefined = versions.find((x) => x.id === vid) ?? versions[versions.length - 1];
   const bom = data.bom.filter((x) => x.version_id === v?.id), ops = data.ops.filter((x) => x.version_id === v?.id), points = data.points.filter((x) => x.version_id === v?.id);
   const locked = !!v && !['draft', 'rejected'].includes(v.status);
+  const unit: string = v?.measurement_unit ?? 'cm';
 
   const newVersion = () => action.run(async () => {
     const next = Math.max(0, ...versions.map((x) => x.version_no)) + 1;
-    const keep = v ? Object.fromEntries(['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'colour_spec', 'label_trim_spec', 'packaging_spec', 'care_instructions', 'base_size', 'size_range'].map((k) => [k, v[k]])) : {};
+    const keep = v ? Object.fromEntries(['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'colour_spec', 'label_trim_spec', 'packaging_spec', 'care_instructions', 'base_size', 'size_range', 'measurement_unit'].map((k) => [k, v[k]])) : {};
     const created = await must<Row>(sb.from('product_versions').insert({ ...keep, business_id: bid, product_id: id, version_no: next }).select().single());
     const copy = async (table: string, rows: Row[]) => rows.length && must(sb.from(table).insert(rows.map(({ id: _i, created_at, updated_at, created_by, deleted_at, ...r }) => ({ ...r, version_id: created.id }))).select());
     await copy('bom_lines', bom); await copy('operations', ops); await copy('measurement_points', points);
@@ -159,7 +173,7 @@ export function ProductDetail() {
         : !can('techpack') ? <Card><Empty>Your role does not include tech packs, specifications, measurements or samples.</Empty></Card> : <>
         <Tabs tabs={['Specification', 'Materials (BOM)', 'Construction', 'Measurements', 'Samples', 'Validator']} value={tab} onChange={setTab} />
         {tab === 'Specification' && <Card title={`Version ${v.version_no} specification`}>
-          {locked || !can('design') ? <dl className="facts stack">{SPEC.map((f) => <div key={f.name}><dt>{f.label}</dt><dd>{v[f.name] || '—'}</dd></div>)}</dl>
+          {locked || !can('design') ? <dl className="facts stack">{SPEC.map((f) => <div key={f.name}><dt>{f.label}</dt><dd>{(f.name === 'measurement_unit' ? (unit === 'in' ? 'Inches' : 'Centimetres') : v[f.name]) || '—'}</dd></div>)}</dl>
             : <Form key={v.id + v.updated_at} fields={SPEC} initial={v} submit="Save specification" onSubmit={async (x) => { await must(sb.from('product_versions').update(x).eq('id', v.id).select().single()); reload(); }} />}
         </Card>}
         {tab === 'Materials (BOM)' && <Resource {...lock} key={v.id} table="bom_lines" title="Bill of materials" noun="Line" area="costing" order="component" onChanged={reload}
@@ -178,14 +192,14 @@ export function ProductDetail() {
             h.n('stitches_per_inch', 'Stitches per inch'), h.n('minutes', 'Standard minutes', { required: true, def: '0' }), h.n('rate_per_minute', `Labour rate per minute (${business!.currency})`, { required: true, def: '0' })]}
           columns={[{ key: 'seq', label: 'Step' }, { key: 'name', label: 'Operation' }, { key: 'seam_type', label: 'Seam' }, { key: 'stitch_type', label: 'Stitch' }, { key: 'minutes', label: 'Min' }]} />}
         {tab === 'Measurements' && <>
-          {points.length > 0 && sizes.length > 0 && <Card title="Graded measurement chart (cm)" actions={<Link className="button" to={`/doc/measurement_chart/${v.id}`}>Export</Link>}>
+          {points.length > 0 && sizes.length > 0 && <Card title={`Graded measurement chart (${unit})`} actions={<Link className="button" to={`/doc/measurement_chart/${v.id}`}>Export</Link>}>
             <div className="scroll"><table className="chart"><thead><tr><th>Point</th><th>±</th>{sizes.map((s) => <th key={s} className={s === v.base_size ? 'base' : ''}>{s}</th>)}</tr></thead>
-              <tbody>{points.map((p) => <tr key={p.id}><th>{p.code} {p.name}</th><td>{D(p.tolerance).toString()}</td>{graded(p, sizes, v.base_size).map((x, i) => <td key={i} className={sizes[i] === v.base_size ? 'base' : ''}>{x}</td>)}</tr>)}</tbody></table></div>
+              <tbody>{points.map((p) => <tr key={p.id}><th>{p.code} {p.name}</th><td>{D(p.tolerance).toString()}</td>{graded(p, sizes, v.base_size, unit).map((x, i) => <td key={i} className={sizes[i] === v.base_size ? 'base' : ''}>{x}</td>)}</tr>)}</tbody></table></div>
           </Card>}
           <Resource {...lock} key={v.id} table="measurement_points" title="Points of measure" noun="Point" area="design" order="code" onChanged={reload}
             intro={!sizes.length && <p className="notice">Add a size range and base size under Specification to see grading.</p>}
-            fields={[h.t('code', 'Code (A, B…)', { required: true }), h.t('name', 'Point of measure', { required: true }), h.ta('how_to_measure', 'How to measure'), h.n('base_value', 'Base size value (cm)', { required: true }),
-              h.n('grade_step', 'Grade step per size (cm)', { def: '0', required: true }), h.n('tolerance', 'Tolerance ± (cm)', { def: '0.5', required: true })]}
+            fields={[h.t('code', 'Code (A, B…)', { required: true }), h.t('name', 'Point of measure', { required: true }), h.ta('how_to_measure', 'How to measure'), h.n('base_value', `Base size value (${unit})`, { required: true }),
+              h.n('grade_step', `Grade step per size (${unit})`, { def: '0', required: true }), h.n('tolerance', `Tolerance ± (${unit})`, { def: unit === 'in' ? '0.25' : '0.5', required: true })]}
             columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Point' }, { key: 'base_value', label: 'Base' }, { key: 'grade_step', label: 'Grade' }, { key: 'tolerance', label: 'Tol ±' }]} />
         </>}
         {tab === 'Samples' && <Resource key={v.id} table="samples" title="Samples & fittings" noun="Sample" area="design" fixed={{ product_id: id, version_id: v.id }} match={{ version_id: v.id }} onChanged={reload}

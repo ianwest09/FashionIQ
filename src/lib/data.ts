@@ -1,10 +1,10 @@
-import { list, listVersions } from './supabase';
+import { list, listMaterials, listVersions } from './supabase';
 import type { BusinessData } from './analysis';
 
 /** Everything the current role may read, for dashboard, reality check and assistant. */
 export async function loadBusinessData(business: Record<string, any>, extra: string[] = []) {
   const tables = ['brands', 'customer_personas', 'research_notes', 'strategy_items', 'financial_entries', 'products', 'cost_sheets', 'suppliers', 'sales', 'production_orders', ...extra];
-  const [versions, ...rows] = await Promise.all([listVersions(business.id), ...tables.map((t) => list(t, business.id))]);
+  const [versions, ...rows] = await Promise.all([listVersions(business.id), ...tables.map((t) => t === 'materials' ? listMaterials(business.id) : list(t, business.id))]);
   const x = Object.fromEntries(tables.map((t, i) => [t, rows[i]]));
   // Without tech pack access versions arrive as summaries, so checks that need specifications must be skipped.
   const techpack = !versions.length || 'design_spec' in versions[0];

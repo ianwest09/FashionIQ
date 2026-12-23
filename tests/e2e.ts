@@ -2,14 +2,14 @@
 import chromium from '@sparticuz/chromium';
 import puppeteer, { type ElementHandle, type Page } from 'puppeteer-core';
 import { createServer } from 'vite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startEmulator } from './emulator';
 
 const shots = 'tests/artifacts'; mkdirSync(shots, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 process.env.VITE_SUPABASE_URL = 'http://localhost:54321';
-const { server } = await startEmulator();
+const { db, server } = await startEmulator();
 const vite = await createServer({ server: { port: 5199 }, logLevel: 'error' });
 await vite.listen();
 const APP = 'http://localhost:5199/';
@@ -83,6 +83,19 @@ try {
   await click(p, 'Create account'); await form(p, null, { full_name: 'Thandi M', email: 'thandi@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(p, 'Set up your business'); await form(p, null, { name: 'Test Atelier' }); await sees(p, 'Decision Centre'); step('register and create business');
 
+  // A generated square stands in for a logo file.
+  await go(p, '/settings'); await sees(p, 'Documents and branding');
+  const logo = `${shots}/logo.png`;
+  writeFileSync(logo, Buffer.from((await p.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 80, height: 40 }); const x = c.getContext('2d')!; x.fillStyle = '#1b2a41'; x.fillRect(0, 0, 80, 40); return c.toDataURL('image/png'); })).split(',')[1], 'base64'));
+  await (await p.$('input[name="logo"]') as ElementHandle<HTMLInputElement>).uploadFile(logo);
+  await sees(p, 'Remove logo');
+  await form(p, 'Documents and branding', { document_prefix: 'ta', default_payment_terms: '50% deposit, balance on delivery', document_footer: 'Thank you for supporting local makers.', brand_accent: '#336655' });
+  await form(p, 'Pricing defaults', { overhead_per_unit: '35' }); await sees(p, 'Pricing defaults saved');
+  await shot(p, '02a-settings'); await noSideScroll(p, 'settings');
+  await p.reload(); await sees(p, 'Documents and branding');
+  assert.equal(await p.$eval('[name="document_prefix"]', (e) => (e as HTMLInputElement).value), 'TA'); step('settings: logo, numbering, footer, payment terms, pricing defaults');
+  await go(p, '/products?tab=Materials'); await click(p, '+ Material'); await form(p, 'New material', { name: 'Cotton twill', composition: '100% cotton', unit_price: '77.70' });
+
   await go(p, '/business'); await form(p, 'Business builder', { description: 'Linen womenswear', target_market: 'Working women in Cape Town' });
   await go(p, '/business?tab=Research'); await click(p, '+ Finding'); await form(p, 'New finding', { title: 'Market visit', finding: 'Linen dresses seen on two stalls', source_name: 'Own visit' });
   await go(p, '/business?tab=Finances'); await click(p, '+ Figure'); await form(p, 'New figure', { kind: 'monthly_fixed_cost', description: 'Studio rent', amount: '4500' });
@@ -100,14 +113,18 @@ try {
   await click(p, 'Submit for approval'); await sees(p, 'In review'); await click(p, 'Approve'); await sees(p, 'Changes need a new version'); await shot(p, '05-product'); step('product, BOM, construction, grading, approval');
   await click(p, 'Samples'); await click(p, '+ Sample'); await form(p, 'New sample', { reference: 'S-1', sample_type: 'pre_production', status: 'approved' }); await sees(p, 'S-1'); step('approved sample');
 
-  await go(p, '/costing'); await form(p, 'New cost sheet', { version_id: 'Wrap Dress', overhead_per_unit: '35', retail_markup: '2.2' });
+  await go(p, '/costing'); await form(p, 'New cost sheet', { version_id: 'Wrap Dress', retail_markup: '2.2' });
   await sees(p, 'R326.12'); await sees(p, 'R1 434.93'); await shot(p, '06-costsheet'); await noSideScroll(p, 'cost sheet');
   await click(p, 'Approve costs'); await sees(p, 'Frozen');
   await click(p, 'What-if'); await sees(p, 'What-if simulator');
   await p.evaluate(() => { const i = [...document.querySelectorAll('label')].find((l) => l.textContent!.startsWith('Discount'))!.querySelector('input')!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(i, '50'); i.dispatchEvent(new Event('input', { bubbles: true })); });
   await sees(p, 'R717.47'); await shot(p, '07-whatif'); step('costing, approval, what-if');
 
-  await go(p, '/production?tab=Purchase+orders'); await form(p, 'New purchase order', { supplier_id: 'Test CMT' });
+  await go(p, '/production?tab=Quotations');
+  for (const price of ['92.50', '88.00']) { await click(p, '+ Quotation'); await form(p, 'New quotation', { supplier_id: 'Test CMT', description: 'Linen per metre', quantity: '100', unit: 'm', unit_price: price }); }
+  await sees(p, 'Comparison: Linen per metre'); step('quotations and comparison');
+
+  await go(p, '/production?tab=Purchase+orders'); await form(p, 'New purchase order', { supplier_id: 'Test CMT' }); await sees(p, 'TA-PO-0001');
   await click(p, '+ Line'); await form(p, 'New line', { description: 'Linen', quantity: '100', unit_price: '89.90' }); await sees(p, 'R8 990.00');
   await click(p, 'Request approval'); await click(p, 'Approve'); await click(p, 'Mark as issued'); await sees(p, 'Issued');
   await form(p, 'Supplier payments', { amount: '990' }); await sees(p, 'outstanding R8 000.00'); await shot(p, '07b-po'); await noSideScroll(p, 'purchase order');
@@ -135,6 +152,39 @@ try {
   const anon = await newPage(); await anon.goto(link); await sees(anon, 'Digital Garment Passport'); await sees(anon, 'Linen shell');
   assert.ok(!(await body(anon)).includes('89.90'), 'cost leaked'); await shot(anon, '10-public'); step('passport publish, QR, anonymous view');
 
+  // Every document type: identity, logo, reference, date, version, subject and approval.
+  const first = async (sql: string) => (await db.query<{ id: string }>(sql)).rows[0]?.id;
+  await go(p, '/costing?tab=What-if+simulator'); await sees(p, 'Saved scenarios');
+  await p.type('input[placeholder="Scenario name"]', 'Base plan'); await click(p, 'Save scenario'); await sees(p, 'Report');
+  const outputs: [string, string, string | undefined][] = [
+    ['business_plan', 'BP', 'current'], ['report', 'RP', await first('select id from assessments limit 1')], ['product_brief', 'PB', await first('select id from products limit 1')],
+    ['tech_pack', 'TP', await first('select id from product_versions limit 1')], ['measurement_chart', 'MC', await first('select id from product_versions limit 1')],
+    ['cost_sheet', 'CS', await first('select id from cost_sheets limit 1')], ['pricing_report', 'PS', await first('select id from pricing_scenarios limit 1')],
+    ['quotation', 'QT', await first('select id from quotations limit 1')], ['supplier_comparison', 'SC', await first('select id from quotations limit 1')],
+    ['purchase_order', 'PO', await first(`select id from purchase_orders where number='TA-PO-0001'`)], ['production_sheet', 'MS', await first('select id from production_orders limit 1')],
+    ['qc_report', 'QC', await first('select id from production_orders limit 1')], ['passport', 'GP', await first('select id from passports limit 1')],
+  ];
+  for (const [kind, code, id] of outputs) {
+    assert.ok(id, `no record for ${kind}`);
+    await go(p, `/doc/${kind}/${id}`); await sees(p, `TA-${code}-0001`);
+    const text = (await body(p)).toLowerCase();
+    for (const part of ['test atelier', 'reference', 'date', 'version', 'approval', 'thank you for supporting local makers']) assert.ok(text.includes(part), `${kind} is missing ${part}`);
+    await until(`logo on ${kind}`, () => p.evaluate(() => (document.querySelector('.doc-logo') as HTMLImageElement | null)?.naturalWidth));
+    await noSideScroll(p, kind);
+    if (kind === 'purchase_order') {
+      await shot(p, '11a-po-document');
+      const csv = await p.evaluate(async () => {
+        let blob: Blob | undefined; const real = URL.createObjectURL;
+        URL.createObjectURL = (b) => { blob = b as Blob; return real(b); };
+        [...document.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Spreadsheet'))!.click();
+        URL.createObjectURL = real; return blob!.text();
+      });
+      assert.ok(csv.includes('"Reference","TA-PO-0001"') && csv.includes('"Order total"'), csv);
+    }
+  }
+  await go(p, `/doc/cost_sheet/${outputs[5][2]}`); await sees(p, 'TA-CS-0001'); await click(p, 'Save snapshot'); await click(p, 'Save snapshot'); await sleep(500);
+  await go(p, '/documents'); await sees(p, 'TA-CS-0001 · copy 2'); await click(p, 'Cost sheet (confidential)'); await sees(p, 'Saved copy 2'); step('all 13 document types, CSV, numbered saved copies');
+
   for (const [path, expect] of [['/academy/costing', 'AI-assisted method'], ['/documents', 'Saved snapshots'], ['/settings', 'Audit trail'], ['/', 'Decision Centre']] as const) { await go(p, path); await sees(p, expect); await noSideScroll(p, path); }
   await shot(p, '02-dashboard');
   await go(p, '/academy/costing'); await click(p, 'Mark complete'); await sees(p, 'Mark incomplete');
@@ -154,6 +204,8 @@ try {
   await tick('sales_manager'); await shot(p, '12a-roles'); await noSideScroll(p, 'role editor'); await click(p, 'Save roles'); await sees(p, 'Sales manager'); await shot(p, '12b-team'); await noSideScroll(p, 'team');
   await go(q, '/products'); await q.reload(); await sleep(400); await click(q, 'Wrap Dress'); await sees(q, 'does not include tech packs'); await shot(q, '12c-sales-product');
   assert.ok(!(await body(q)).includes('Tech pack\n') && !(await body(q)).includes('Midi wrap dress'), 'Sales sees tech pack content');
+  await go(q, '/products?tab=Materials'); await sees(q, 'does not include purchase prices'); await sees(q, 'Cotton twill');
+  assert.ok(!(await body(q)).includes('77.70') && !(await body(q)).includes('R77'), 'Sales sees a purchase price'); await shot(q, '12d-sales-materials');
   await go(q, '/production'); await sees(q, 'Wrap Dress'); await go(q, '/'); await sees(q, 'Decision Centre'); await go(q, '/assistant'); step('role change to Sales hides tech packs');
   await click(p, 'Edit roles'); await tick('designer'); await click(p, 'Save roles'); await sees(p, 'Designer');
   await go(q, '/products'); await q.reload(); await sleep(400); await click(q, 'Wrap Dress'); await sees(q, 'Version 1 specification'); step('second role adds access');
@@ -161,8 +213,11 @@ try {
   await sees(o, 'Set up your business'); await form(o, null, { name: 'Other Label' }); await go(o, '/products'); await sees(o, 'No products yet'); step('tenant isolation in the UI');
 
   const d = await newPage(1366, 900); await d.goto(APP); await form(d, null, { email: 'thandi@example.test', password: 'long-password' }); await sees(d, 'Decision Centre'); await shot(d, '13-desktop');
-  await go(d, '/products?tab=Materials'); await click(d, '+ Material'); await form(d, 'New material', { name: 'Linen', unit_price: '89.90' }); await click(d, 'Price history'); await sees(d, 'R89.90 per m');
+  await go(d, '/products?tab=Materials'); await click(d, '+ Material'); await form(d, 'New material', { name: 'Alpaca blend', unit_price: '89.90' }); await click(d, 'Price history'); await sees(d, 'R89.90 per m');
   await go(d, '/products'); await click(d, 'Wrap Dress'); await click(d, 'Duplicate'); await sees(d, 'Wrap Dress (copy)'); step('price history and duplicate');
+  await go(d, '/settings'); await form(d, 'Documents and branding', { measurement_unit: 'in' });
+  await go(d, '/products'); await click(d, 'Wrap Dress (copy)'); await click(d, '+ Start version 1'); await sees(d, 'Version 1 specification');
+  await click(d, 'Measurements'); await click(d, '+ Point'); await sees(d, 'Base size value (in)'); step('inches apply to new versions');
   await go(d, '/business?tab=Brand'); await form(d, 'Brand foundation', { name: 'First' }); await sees(d, '+ New brand'); await click(d, '+ New brand'); await form(d, 'Brand foundation', { name: 'Second' }); await click(d, 'First'); step('multiple brands');
   await go(d, '/'); await sees(d, 'Owed to suppliers'); await shot(d, '14-dashboard'); step('dashboard money cards');
   assert.deepEqual(errors, [], 'browser errors'); console.log('\nAll browser checks passed.');

@@ -32,3 +32,12 @@ export async function listVersions(businessId: string, productId?: string): Prom
   ]);
   return summaries.filter((v) => !productId || v.product_id === productId).map((v) => ({ ...v, ...full.find((f) => f.id === v.id) }));
 }
+
+/** Materials as the current user may see them: Sales gets the descriptions, never purchase prices. */
+export async function listMaterials(businessId: string): Promise<Row[]> {
+  const [summaries, full] = await Promise.all([
+    must<Row[]>(sb.rpc('material_summaries', { p_business: businessId })),
+    list('materials', businessId, {}, 'name'),
+  ]);
+  return summaries.map((m) => ({ ...m, ...full.find((f) => f.id === m.id) }));
+}

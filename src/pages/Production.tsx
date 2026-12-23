@@ -65,7 +65,7 @@ export function Production() {
           </tbody></table>}
         </Card>
         {can('production') && <Card title="New purchase order">{!suppliers.length ? <Empty>Add a supplier first.</Empty> :
-          <Form submit="Create draft" fields={[h.s('supplier_id', 'Supplier', opt(suppliers, (s) => s.name), { required: true }), h.s('currency', 'Currency', CURRENCIES, { required: true, def: business!.currency }), h.d('expected_on', 'Expected delivery'), h.t('terms', 'Payment and delivery terms')]}
+          <Form submit="Create draft" fields={[h.s('supplier_id', 'Supplier', opt(suppliers, (s) => s.name), { required: true }), h.s('currency', 'Currency', CURRENCIES, { required: true, def: business!.currency }), h.d('expected_on', 'Expected delivery'), h.t('terms', 'Payment and delivery terms', { def: business!.default_payment_terms ?? undefined })]}
             onSubmit={async (v) => { const p = await must<Row>(sb.from('purchase_orders').insert({ ...v, business_id: bid }).select().single()); nav(`/po/${p.id}`); }} />}</Card>}
       </>}
     </Page>
