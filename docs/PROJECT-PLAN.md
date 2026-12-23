@@ -1,0 +1,216 @@
+# FASHION IQ project plan
+
+Prepared 23 December 2026 against the full master brief (sections 1–20). It covers what section 20 asks for
+first: analysis, requirements validation, architecture, database design and task plan.
+The database design is in [DATABASE.md](DATABASE.md). SRS 1.0 status is in [SRS-status.md](SRS-status.md).
+
+## 1. Analysis
+
+Sections 1–8 and most of section 9 were already received and built (pull request #1). Sections 9 (rest) to 20
+arrived afterwards. This is therefore a plan to finish an existing application, not to start one.
+
+What the later sections add: document identity and numbering rules, a fuller Settings area, phased delivery,
+quality and security rules, research records, project registers, Android-only owner constraints, 17 acceptance
+criteria and a list of written deliverables.
+
+### Already done on live accounts
+Section 14 says not to connect to live third-party accounts without explicit authorisation. These happened
+before that instruction arrived:
+
+| Account | What was done |
+|---|---|
+| Supabase `qdmktidktzrcgfbesmnq` | Three migrations applied; `assistant` edge function deployed (now version 2). No user data existed. |
+| GitHub (public repository) | Branch pushed; pull request #1 opened, not merged. |
+| Linear, Notion | One status update each on 23 December. |
+| Dropbox | The supplied manual was downloaded for reference. It is not committed. |
+
+Nothing has been hosted and no money has been spent. From now on, live actions wait for your go-ahead
+(register entry D-07).
+
+## 2. Requirements validation
+
+### Conflicts and ambiguities
+| ID | Issue | Proposed handling |
+|---|---|---|
+| Q-1 | SRS 1.0 makes release R1 a downloadable toolkit. This brief's Phase 1 is the app and does not mention a toolkit. | Treat this brief's phases as current; keep the toolkit as optional task T-11.4. **Needs your decision.** |
+| Q-2 | The brief prefers React or Next.js. The build is React with Vite. | Keep Vite: static files, cheaper to host, less data on a phone. |
+| Q-3 | SRS gives Viewers read access to financial reports; the build hides them. | Keep hidden until you say otherwise. |
+| Q-4 | Sales cannot open tech packs but can see material purchase prices. | Recommend hiding prices from Sales. **Needs your decision.** |
+| Q-5 | "PDF export" is done through the browser's Save as PDF. | Keep unless you want one-tap file download. |
+| Q-6 | Terms acceptance at sign-up has no terms to accept. | **Needs your text** (and a privacy notice for POPIA). |
+| Q-7 | The SRS copy stops inside the production stages list. | **Needs the rest of the SRS.** |
+
+### Section 18 acceptance criteria
+"Local" means automated tests against a real Postgres engine and a stand-in for Supabase, in a phone-sized
+browser. Nothing has been tried by a person on the live project or on the Redmi Note 10 Pro.
+
+| # | Criterion | State |
+|---|---|---|
+| 1 | Register and log in | Passes local; live untested and limited by email setup (R-01) |
+| 2 | Create a business | Passes local |
+| 3 | Manage business settings | Partial: see T-05.1 |
+| 4 | Create and manage a brand | Passes local; no logo upload |
+| 5–8 | Products, versions, materials, BOM | Passes local |
+| 9–10 | Product cost and selling price | Passes local and unit tests |
+| 11 | Save and retrieve records | Passes local |
+| 12 | Generate business documents | Partial: missing reference numbers; only the tech pack view is browser-tested |
+| 13–14 | Isolation and permissions | Passes database tests |
+| 15 | Works on Android | Phone-sized browser only; not tried on a device |
+| 16 | Usable without AI | Passes: rule analyst needs no provider |
+| 17 | Important changes traceable | Passes: audit log, version locking |
+
+### Missing or partial against the brief
+| Area | Gap |
+|---|---|
+| Settings (§10) | Logos, brand colours, payment terms, pricing defaults, measurement units, document numbering and footer, AI settings |
+| Documents (§9) | Reference number and date rule not applied to every document; no logo; spreadsheet export is CSV from lists only |
+| Commercial | Overhead is one figure per garment, with no allocation from rent, power and so on; no cash flow plan |
+| Product | No drawing, pattern or CLO3D export uploads; one image per product; no collection budget; no leather or interlining category |
+| Sales | No discounts on sales, reserved stock or sales attribution |
+| Platform | No notifications; lessons are in code, not a database table; no imperial units |
+| Untested workflows (§12) | Recording a quotation and generating a cost report have no browser test |
+| Deliverables (§19) | User guide, administrator guide, deployment guide, security review, performance notes, release report |
+
+## 3. Architecture
+
+```
+Android phone / tablet / desktop browser
+  React + TypeScript single-page app (installable PWA, static files)
+        |  HTTPS, user's session token
+        v
+  Supabase
+    Auth ............ email and password, reset, optional Google
+    PostgreSQL ...... source of truth; row level security, approval triggers, audit log
+    Storage ......... private bucket, one folder per business
+    Edge function ... AI proxy; provider address, key and model held as secrets
+                          |
+                          v
+                 any OpenAI-compatible provider (optional)
+```
+
+Rules that shape it:
+- The database enforces permissions and approvals; the screens only mirror them.
+- Money is calculated in the database (`numeric`) and, for what-if previews, with decimal arithmetic. AI never
+  supplies an authoritative figure.
+- The app works with the AI switched off.
+- Roles come from the memberships table, never from editable profile data.
+- No server or computer of yours is needed.
+
+### Free-tier limits that affect a launch
+| Service | Limit | Effect |
+|---|---|---|
+| Supabase Free | Built-in email: 2 an hour, team addresses only [S2, S3] | Customers cannot confirm sign-up until an email sender (SMTP) is added |
+| Supabase Free | No backups [S1, S2] | Data loss cannot be undone; needs our own export routine before real data |
+| Supabase Free | Pauses after a quiet week [S1, S4] | App stops until resumed from the dashboard |
+| Supabase Free | 500 MB database, 1 GB files, 2 projects [S1] | Enough to start; images must stay compressed |
+| Vercel Hobby | Non-commercial use only [S5] | Not suitable for a paid product |
+| Cloudflare Pages Free | No commercial restriction found in its limits [S6] | Recommended host |
+| Gemini free tier | Content may be used to improve Google products [S7] | Not suitable for business or customer data |
+| Groq free tier | About 8,000 tokens a minute, 200,000 a day, shared by all users [S7, S8] | Recommended to start; light use only |
+
+## 4. Task plan
+
+Status words: NOT STARTED, IN PROGRESS, REVIEW REQUIRED, REVISION REQUIRED, COMPLETED, APPROVED, BLOCKED.
+Built work is REVIEW REQUIRED: only you can mark it APPROVED.
+
+### Built, awaiting your review
+| Task | Workstream and description | Depends on | Deliverable and acceptance | Testing | Status |
+|---|---|---|---|---|---|
+| T-03.0 | 03 Database: schema, rules, RLS | — | Migrations; cross-business access impossible | `tests/rls.test.ts` | REVIEW REQUIRED |
+| T-04.0 | 04 Auth and roles, several per person | T-03.0 | Sign-up, invitations, Sales restriction | Database and browser tests | REVIEW REQUIRED |
+| T-05.0 | 05 Core app: navigation, dashboard, business, brand | T-04.0 | Connected screens on a phone | Browser walkthrough | REVIEW REQUIRED |
+| T-06.0 | 06 Products, versions, tech packs, samples, validator | T-05.0 | Approved versions locked | Both | REVIEW REQUIRED |
+| T-07.0 | 07 Costing, pricing, what-if | T-06.0 | Exact results for worked examples | `tests/calc.test.ts`, browser | REVIEW REQUIRED |
+| T-08.0 | 08 Suppliers, purchasing, production, QC | T-07.0 | Approval before commitment | Both | REVIEW REQUIRED |
+| T-09.0 | 09 Customers, sales, stock, failure analysis | T-05.0 | Balances and stock reconcile | Browser | REVIEW REQUIRED |
+| T-10.0 | 10 Rule analyst, AI proxy, academy, passports | T-06.0 | Useful with no AI key | Browser | REVIEW REQUIRED |
+
+### Remaining, in proposed order
+| Task | Workstream and description | Depends on | Deliverable and acceptance | Testing | Status |
+|---|---|---|---|---|---|
+| T-01.1 | 01 Settle Q-1 to Q-7 | — | Decisions recorded here | — | BLOCKED (owner) |
+| T-05.1 | 05 Settings: logos, colours, units, terms, pricing defaults, numbering, footer | — | Each setting saves and takes effect | Database, browser | NOT STARTED |
+| T-11.1 | 11 Document identity: logo, reference, date, version, approval on all 13 outputs | T-05.1 | Every output shows the §9 fields | Browser test per type | NOT STARTED |
+| T-12.1 | 12 Browser tests for quotation, cost report and every document | T-11.1 | All §12 examples pass | Browser | NOT STARTED |
+| T-07.1 | 07 Overhead allocation and cash flow plan | T-05.1 | Per-unit overhead derived from monthly costs, shown with its assumptions | Unit, database | NOT STARTED |
+| T-06.1 | 06 File uploads: drawings, patterns, CLO3D exports, more images; more material categories; collection budget | T-05.1 | Files private per business and role; tech pack shows images | Storage permission tests | NOT STARTED |
+| T-09.1 | 09 Sale discounts, reserved stock, sales attribution | — | Totals and availability correct | Unit, database | NOT STARTED |
+| T-05.2 | 05 In-app notifications | — | Pending approvals and due dates, per role | Database, browser | NOT STARTED |
+| T-05.3 | 05 Smaller first download (about 209 kB compressed JavaScript today) | — | Screens load on demand | Build size, browser | NOT STARTED |
+| T-04.1 | 04 Security review and POPIA checklist (not a legal assessment) | T-06.1 | Written findings, defects logged | Permission tests | NOT STARTED |
+| T-13.1 | 13 Host on Cloudflare Pages | Authorisation | Public address; installs on your phone | Smoke test | BLOCKED (owner) |
+| T-13.2 | 13 Email sender and auth site addresses | T-13.1, an email provider account | Outside address can register and reset a password | Live test | BLOCKED (owner) |
+| T-13.3 | 13 Backup and restore routine | — | A restore is rehearsed successfully | Restore drill | NOT STARTED |
+| T-10.1 | 10 Connect an AI provider and add AI settings | Provider key | Answers labelled unverified; app fine if provider fails | Live test | BLOCKED (owner) |
+| T-12.2 | 12 Real-device test on the Redmi Note 10 Pro | T-13.2 | You complete the §12 workflows | Manual | BLOCKED (T-13.2) |
+| T-14.1 | 14 User, administrator and deployment guides | T-13.2 | A new user can follow them | Review | NOT STARTED |
+| T-14.2 | 14 Test results, performance notes, release readiness report | All above | Every §18 criterion has evidence | — | NOT STARTED |
+| T-11.4 | 11 Downloadable toolkit (SRS R1) | Q-1 | Handbook, templates, calculators | Review | NOT STARTED |
+
+Workstream 02 (design) continues inside each task; its existing colour and type direction is under T-05.0.
+
+## 5. Registers
+
+### Project register
+| Item | Value |
+|---|---|
+| Repository | `ianwest09/FashionIQ` (public) |
+| Current change | Pull request #1, open |
+| Database project | Supabase `qdmktidktzrcgfbesmnq` |
+| Hosting | None yet |
+
+### Decision register
+| ID | Date | Decision | Reason | Approved by owner |
+|---|---|---|---|---|
+| D-01 | 23 Dec 2026 | React, TypeScript, Vite | Static hosting, small and fast | Not yet |
+| D-02 | 23 Dec 2026 | Permissions enforced in PostgreSQL | Screens cannot be trusted | Not yet |
+| D-03 | 23 Dec 2026 | Provider-independent AI proxy; rule analyst fallback | No paid dependency | Not yet |
+| D-04 | 23 Dec 2026 | One approved fit, size set or pre-production sample releases production | SRS leaves "mandatory approvals" undefined | Yes |
+| D-05 | 23 Dec 2026 | Finance approves but cannot edit purchase orders | Separation of duties | Yes |
+| D-06 | 23 Dec 2026 | Several roles per person; Viewer stands alone | SRS; stops Viewer lifting the Sales restriction | Roles yes; Viewer rule not yet |
+| D-07 | 23 Dec 2026 | No further live deployment or account changes without authorisation | Brief §14 and §20 | — |
+
+### Risk register
+| ID | Risk | Likelihood / impact | Response |
+|---|---|---|---|
+| R-01 | Sign-up email does not arrive for real users | Certain until fixed / High | T-13.2 |
+| R-02 | Data lost with no backup | Low / High | T-13.3; paid plan once there are customers (needs approval) |
+| R-03 | Free project pauses | Likely while quiet / Medium | Resume from dashboard; reconsider at launch |
+| R-04 | Confidential data sent to an AI provider that trains on it | Medium / High | Choose provider by data terms; show the choice in settings |
+| R-05 | Only tested against a stand-in | Medium / High | T-13.2 then T-12.2 before inviting anyone |
+| R-06 | Public repository exposes design | Certain / Low to medium | No secrets are committed; make private if the product is commercial (your choice) |
+
+### Defect register
+| ID | Defect | Severity | Status |
+|---|---|---|---|
+| F-01 | Finance could not approve purchase orders after a permission change | High | Fixed, tested |
+| F-02 | AI function still read the old single-role column | High | Fixed, deployed; live call untested |
+| F-03 | Earlier prototype migration `20261223005606` is in database history but not the repository | Medium | Open: reconcile before `supabase db push` |
+| F-04 | No automated checks run on pull requests | Low | Open |
+
+### Change log and releases
+| Change | Content |
+|---|---|
+| `e0c1f04`, `cf2f10f` | First build and live schema |
+| `a86055b`, `083be07` | SRS 1.0 alignment |
+| `ef8c93a` | Several roles; Sales restriction |
+
+No release has been made.
+
+## 6. Research record
+Accessed 23 December 2026. Pages marked "third party" are summaries and should be rechecked on the vendor's own
+page before money or customers depend on them.
+
+| Ref | Source | Type | Decision it supports |
+|---|---|---|---|
+| S1 | https://supabase.com/pricing | Vendor | Plan limits |
+| S2 | https://www.pogan-cristian.com/supabase-free-plan-limits | Third party | Team-only email, no backups |
+| S3 | https://supabase.com/docs/guides/deployment/going-into-prod | Vendor | Add own email sender |
+| S4 | https://supabase.com/docs/guides/platform/free-project-pausing | Vendor | Pausing |
+| S5 | https://oxypages.com/blog/vercel-hobby-plan | Third party, quotes Vercel terms | Do not use Vercel Hobby |
+| S6 | https://thesearchsherpa.com/vercel-vs-netlify-vs-cloudflare-pages/ | Third party | Cloudflare Pages |
+| S7 | https://blog.laozhang.ai/en/posts/free-ai-api-tiers-compared | Third party | AI data terms and limits |
+| S8 | https://fireplexity.org/groq-free-tier/ | Third party | Groq limits |
+
+Only search-result extracts of these pages were read. The research covers launch limits; it is not a review
+of all the technical documentation section 14 lists.
