@@ -35,7 +35,7 @@ Nothing has been hosted and no money has been spent. From now on, live actions w
 | Q-1 | SRS 1.0 makes release R1 a downloadable toolkit. This brief's Phase 1 is the app and does not mention a toolkit. | **Decided 23 Dec:** app first, toolkit later (T-11.4). |
 | Q-2 | The brief prefers React or Next.js. The build is React with Vite. | Keep Vite: static files, cheaper to host, less data on a phone. |
 | Q-3 | SRS gives Viewers read access to financial reports; the build hides them. | Keep hidden until you say otherwise. |
-| Q-4 | Sales cannot open tech packs but can see material purchase prices. | **Decided 23 Dec:** hidden. Built and tested; not yet applied to the live database. |
+| Q-4 | Sales cannot open tech packs but can see material purchase prices. | **Decided 23 Dec:** hidden. Built, tested and applied to the live database. |
 | Q-5 | "PDF export" is done through the browser's Save as PDF. | Keep unless you want one-tap file download. |
 | Q-6 | Terms acceptance at sign-up has no terms to accept. | **Needs your text** (and a privacy notice for POPIA). |
 | Q-7 | The SRS copy stops inside the production stages list. | **Needs the rest of the SRS.** |
@@ -172,6 +172,7 @@ Workstream 02 (design) continues inside each task; its existing colour and type 
 | D-09 | 23 Dec 2026 | Material purchase prices hidden from Sales | Owner's choice (Q-4) | Yes |
 | D-10 | 23 Dec 2026 | Hosting and email set-up permitted | Needed for launch; no paid service approved | Yes |
 | D-11 | 23 Dec 2026 | A document's version is its saved-copy number; product and cost versions are shown separately | Live documents change with their records | Not yet |
+| D-12 | 23 Dec 2026 | Apply the settings migration to the live database | Needed by the updated app | Yes |
 
 ### Risk register
 | ID | Risk | Likelihood / impact | Response |
@@ -197,8 +198,8 @@ Workstream 02 (design) continues inside each task; its existing colour and type 
 | `e0c1f04`, `cf2f10f` | First build and live schema |
 | `a86055b`, `083be07` | SRS 1.0 alignment |
 | `ef8c93a` | Several roles; Sales restriction |
-| `T-05.1` change | Settings, document identity and numbering, Sales price restriction. Live migration not applied. |
-| `T-07.1` change | Overhead per garment from monthly costs; 12-month cash flow plan. Uses the same unapplied migration. |
+| `T-05.1` change | Settings, document identity and numbering, Sales price restriction. Live migration applied with approval. |
+| `T-07.1` change | Overhead per garment from monthly costs; 12-month cash flow plan. Part of the same migration. |
 
 No release has been made.
 

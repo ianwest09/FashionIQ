@@ -50,6 +50,6 @@ Several roles per person (permissions add up); no tech pack access for people wh
 - All 13 document types show business identity, reference, date, version, product or counterparty, and approval; each exports to CSV.
 - Purchase orders, production orders and sales are numbered in sequence. Existing numbers are kept.
 - Material purchase prices are hidden from a person whose only working role is Sales.
-- Tested locally only. `supabase/migrations/20261223120000_settings_documents.sql` is not yet applied to the live database,
-  and the app needs it.
+- Tested locally. `supabase/migrations/20261223022950_settings_documents.sql` is applied to the live database with the
+  owner's approval; its structure matches the tested one. No live sign-up or use has been tried.
 - Overhead per garment is derived from monthly fixed costs and planned output; a 12-month cash flow plan is on the Finances tab.

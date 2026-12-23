@@ -26,8 +26,8 @@ The stand-in is not Supabase: sign-up email, real Storage and the edge function 
 - `supabase/migrations/20261223013843_srs_alignment.sql` is also applied. Gaps against the SRS are listed in
   `docs/SRS-status.md`.
 - `supabase/migrations/20261223015019_multi_role.sql` (several roles per person, Sales restriction) is applied.
-- `supabase/migrations/20261223120000_settings_documents.sql` (settings, numbering, Sales price restriction) is **not applied**
-  to the live database yet. The app needs it.
+- `supabase/migrations/20261223022950_settings_documents.sql` (settings, numbering, Sales price restriction, pricing
+  defaults) is applied.
 - `supabase/migrations/20261223012612_fashioniq_v2.sql` is applied. It moved the earlier, empty v1
   tables into the `legacy_v1` schema. The v1 migration (`20261223005606`) is in the database history but
   not in this repository, so reconcile that before using `supabase db push`.
