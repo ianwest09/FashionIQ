@@ -125,7 +125,11 @@ async function build(kind: string, id: string, business: Row): Promise<Doc> {
 export function DocumentView() {
   const { kind = '', id = '' } = useParams();
   const { business, bid, can } = useApp();
-  const { data, error } = useLoad(() => build(kind, id, business!), [kind, id, bid]);
+  const { data, error } = useLoad(() => {
+    const blocked = (['tech_pack', 'measurement_chart', 'production_sheet'].includes(kind) && !can('techpack')) || (kind === 'qc_report' && !can('quality_read'));
+    if (blocked) return Promise.reject(new Error('Your role does not include this document.'));
+    return build(kind, id, business!);
+  }, [kind, id, bid]);
   const action = useAction();
   useEffect(() => { if (data) document.title = `${data.type} - ${data.title}`; return () => { document.title = 'FASHION IQ'; }; }, [data]);
   if (!data) return <Page title="Document" back="/documents"><Loading error={error} /></Page>;

@@ -42,7 +42,7 @@ export async function startEmulator(port = 54321) {
         const fn = path.split('/').pop()!;
         const keys = Object.keys(body);
         const call = `public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')})`;
-        const set = fn === 'my_invitations';
+        const set = fn === 'my_invitations' || fn === 'version_summaries';
         const rows = await as<any>(db, uid, set ? `select coalesce(json_agg(t),'[]') as r from ${call} t` : `select to_json(${call}) as r`, keys.map((k) => body[k]));
         return send(200, rows[0].r);
       }

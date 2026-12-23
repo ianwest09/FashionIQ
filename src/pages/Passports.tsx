@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { useApp } from '../lib/context';
-import { list, must, sb, type Row } from '../lib/supabase';
+import { list, listVersions, must, sb, type Row } from '../lib/supabase';
 import { date } from '../lib/format';
 import { Alert, Badge, Card, Empty, Form, Loading, Modal, Page, useAction, useLoad } from '../ui/kit';
 import { fieldHelpers as h } from '../resources';
@@ -21,7 +21,7 @@ function QR({ code }: { code: string }) {
 
 export function Passports() {
   const { bid, can, business } = useApp();
-  const { data, error, reload } = useLoad(() => Promise.all([list('passports', bid), list('products', bid, {}, 'name'), list('product_versions', bid, {}, 'version_no'), list('brands', bid)]), [bid]);
+  const { data, error, reload } = useLoad(() => Promise.all([list('passports', bid), list('products', bid, {}, 'name'), listVersions(bid), list('brands', bid)]), [bid]);
   const [open, setOpen] = useState<Row | null>(null);
   const action = useAction(reload);
   if (!data) return <Page title="Passports"><Loading error={error} /></Page>;

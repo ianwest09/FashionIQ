@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../lib/context';
-import { list, must, sb, type Row } from '../lib/supabase';
+import { list, listVersions, must, sb, type Row } from '../lib/supabase';
 import { productionRisk, today } from '../lib/analysis';
 import { D, sum } from '../lib/calc';
 import { date, label, money } from '../lib/format';
@@ -16,7 +16,7 @@ export function Production() {
   const nav = useNavigate();
   const [q, setQ] = useSearchParams();
   const tab = q.get('tab') ?? 'Orders';
-  const { data, error, reload } = useLoad(() => Promise.all([list('production_orders', bid), list('products', bid, {}, 'name'), list('product_versions', bid, {}, 'version_no'),
+  const { data, error, reload } = useLoad(() => Promise.all([list('production_orders', bid), list('products', bid, {}, 'name'), listVersions(bid),
     list('suppliers', bid, {}, 'name'), list('quotations', bid), list('purchase_orders', bid)]), [bid, tab]);
   if (!data) return <Page title="Production"><Loading error={error} /></Page>;
   const [orders, products, versions, suppliers, quotes, pos] = data;
@@ -126,7 +126,7 @@ export function ProductionOrder() {
     const order = await must<Row>(sb.from('production_orders').select('*').eq('id', id).eq('business_id', bid).single());
     const [product, version, manufacturer, inspections, defects, samples, events] = await Promise.all([
       must<Row>(sb.from('products').select('*').eq('id', order.product_id).single()),
-      must<Row>(sb.from('product_versions').select('*').eq('id', order.version_id).single()),
+      listVersions(bid, order.product_id).then((all) => all.find((x) => x.id === order.version_id)!),
       order.manufacturer_id ? must<Row>(sb.from('suppliers').select('*').eq('id', order.manufacturer_id).single()) : Promise.resolve(undefined),
       list('inspections', bid, { order_id: id }), list('defects', bid, { order_id: id }), list('samples', bid, { version_id: order.version_id }), list('production_events', bid, { order_id: id }),
     ]);
@@ -135,13 +135,13 @@ export function ProductionOrder() {
   const action = useAction(reload);
   if (!data) return <Page title="Production order" back="/production"><Loading error={error} /></Page>;
   const { order, product, version, manufacturer, inspections, defects } = data;
-  const risk = productionRisk(order, data);
+  const risk = productionRisk(order, can('techpack') ? data : { ...data, samples: undefined });
   const patch = (p: Row) => must(sb.from('production_orders').update(p).eq('id', id).select().single());
   const go = (status: string, q: string) => confirm(q) && action.run(() => patch({ status }));
   const open = !['completed', 'cancelled'].includes(order.status);
   return (
     <Page title={`${order.number} · ${product.name}`} kicker={`Version ${version.version_no} · ${order.quantity} units · ${manufacturer?.name ?? 'No manufacturer'}`} back="/production"
-      actions={<><Link className="button" to={`/doc/production_sheet/${id}`}>Production sheet</Link><Link className="button" to={`/doc/qc_report/${id}`}>QC report</Link></>}>
+      actions={<>{can('techpack') && <Link className="button" to={`/doc/production_sheet/${id}`}>Production sheet</Link>}{can('quality_read') && <Link className="button" to={`/doc/qc_report/${id}`}>QC report</Link>}</>}>
       <div className="stats"><Stat name="Status" value={<Badge value={order.status} />} /><Stat name="Stage" value={label(order.stage)} /><Stat name="Due" value={date(order.due_date)} /><Stat name="Risk" value={<Badge value={risk.level} />} /></div>
       <div className="actions">
         {order.status === 'planned' && can('production') && <button className="primary" onClick={() => go('pending_approval', 'Request approval to commit this production?')}>Request approval</button>}
@@ -149,7 +149,7 @@ export function ProductionOrder() {
         {order.status === 'approved' && can('production') && <button className="primary" onClick={() => go('in_progress', 'Start production?')}>Start production</button>}
         {order.status === 'in_progress' && can('production') && <button className="primary" onClick={() => go('completed', 'Mark production complete?')}>Complete</button>}
         {open && can('production') && <button className="danger" onClick={() => go('cancelled', 'Cancel this production order?')}>Cancel</button>}
-        <Link className="button" to={`/products/${product.id}`}>View approved spec</Link>
+        {can('techpack') && <Link className="button" to={`/products/${product.id}`}>View approved spec</Link>}
       </div>
       <Alert error={action.error} />
       <Card title="Production Risk Monitor">

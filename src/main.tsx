@@ -25,7 +25,7 @@ const NAV = [['/', 'Dashboard', '◧'], ['/business', 'My Business', '◎'], ['/
 const PRIMARY = ['/', '/products', '/costing', '/production'];
 
 function Shell() {
-  const { business, memberships, bid, role, select } = useApp();
+  const { business, memberships, bid, roles, select } = useApp();
   const [more, setMore] = useState(false);
   const loc = useLocation();
   useEffect(() => { setMore(false); window.scrollTo(0, 0); }, [loc.pathname]);
@@ -37,7 +37,7 @@ function Shell() {
         <select value={bid} onChange={(e) => select(e.target.value)} aria-label="Business">
           {memberships.map((m) => <option key={m.business_id} value={m.business_id}>{m.businesses?.name}</option>)}
         </select>
-        <p className="role">{label(role)}</p>
+        <p className="role">{roles.map(label).join(' · ')}</p>
         <nav>{NAV.map(link)}</nav>
       </aside>
       <header className="top"><p className="wordmark">FASHION <em>IQ</em></p><span>{business?.name}</span></header>

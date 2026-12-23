@@ -24,9 +24,9 @@ Deno.serve(async (req: Request) => {
   if (!configured) return json({ error: 'No AI provider is configured.' }, 503);
 
   // Only members who may create work for this business can spend AI quota.
-  const q = `${url}/rest/v1/memberships?select=role&business_id=eq.${encodeURIComponent(String(body.business_id))}&user_id=eq.${user.id}`;
+  const q = `${url}/rest/v1/memberships?select=roles&business_id=eq.${encodeURIComponent(String(body.business_id))}&user_id=eq.${user.id}`;
   const membership = await (await fetch(q, { headers: { Authorization: auth, apikey: anon } })).json();
-  if (!Array.isArray(membership) || !membership[0] || membership[0].role === 'viewer') return json({ error: 'Your role cannot use AI for this business.' }, 403);
+  if (!Array.isArray(membership) || !membership[0] || membership[0].roles.includes('viewer')) return json({ error: 'Your role cannot use AI for this business.' }, 403);
 
   const clip = (v: unknown, n: number) => String(v ?? '').slice(0, n);
   const res = await fetch(`${base!.replace(/\/$/, '')}/chat/completions`, {

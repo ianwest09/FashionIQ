@@ -15,12 +15,11 @@ target-margin pricing and discount; comparison between cost sheets; purchase ord
 supplier payments; production release blocked without an approved sample; sample decision who/when;
 stricter role permissions; dashboard sales, gross profit, supplier balance, counters and quick actions;
 CSV export on lists; installable web app.
+Several roles per person (permissions add up); no tech pack access for people who only hold Sales.
 
 ## Still open
 | Area | Gap |
 |---|---|
-| Roles | One role per person per business; SRS allows several |
-| Roles | Sales can still open tech packs; SRS says it should not |
 | Roles | Viewer cannot see financial reports; SRS gives read access (needs your confirmation) |
 | Sign-up | No terms acceptance: there are no terms text to accept yet |
 | Sign-up | Google sign-in button appears only once Google is configured in Supabase |
@@ -35,7 +34,12 @@ CSV export on lists; installable web app.
 | Stack | SRS names Next.js/Vercel; the build is Vite/React and is not hosted yet |
 | Release R1 | Downloadable handbook, templates, calculators and AI instructions not built |
 
-## Choices to confirm
+## Choices (approved 23 December 2026)
 - "Mandatory approval" before production release = one approved fit, size set or pre-production sample.
 - Finance Managers can still approve purchase orders but not edit them.
 - Manufacturing and packaging cost inputs sit alongside labour and BOM lines; enter each cost once.
+
+## Role rules added after approval
+- Viewer is read-only and cannot be combined with another role.
+- Sales combined with another role (other than Viewer) gets that role's tech pack access.
+- Sales still sees version numbers, approval status, the materials library and product briefs.

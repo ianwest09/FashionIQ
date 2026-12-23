@@ -13,6 +13,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 
 export interface BusinessData {
   business: Row; brands: Row[]; personas: Row[]; research: Row[]; strategy: Row[]; finance: Row[];
+  techpack?: boolean;
   products: Row[]; versions: Row[]; sheets: Row[]; suppliers: Row[]; sales: Row[]; orders: Row[];
 }
 
@@ -110,7 +111,7 @@ export function validateProduct(d: ProductData) {
   return { checks, passed, total: required.length, ready: passed === required.length && v.status === 'approved', specComplete: passed === required.length };
 }
 
-export function productionRisk(order: Row, ctx: { version?: Row; manufacturer?: Row; inspections: Row[]; defects: Row[]; samples: Row[]; events: Row[] }) {
+export function productionRisk(order: Row, ctx: { version?: Row; manufacturer?: Row; inspections: Row[]; defects: Row[]; samples?: Row[]; events: Row[] }) {
   const risks: { level: 'high' | 'medium' | 'low'; text: string }[] = [];
   const add = (level: 'high' | 'medium' | 'low', text: string) => risks.push({ level, text });
   const open = !['completed', 'cancelled'].includes(order.status);
@@ -130,7 +131,7 @@ export function productionRisk(order: Row, ctx: { version?: Row; manufacturer?: 
     }
     if (!order.materials_confirmed) add('high', 'Materials not confirmed as available.');
     if (ctx.version?.status === 'superseded') add('high', 'A newer version has been approved since this order was raised. Confirm which spec the factory holds.');
-    if (!ctx.samples.some((s) => s.version_id === order.version_id && s.sample_type === 'pre_production' && s.status === 'approved'))
+    if (ctx.samples && !ctx.samples.some((s) => s.version_id === order.version_id && s.sample_type === 'pre_production' && s.status === 'approved'))
       add('medium', 'No approved pre-production sample for this version.');
     if (order.status === 'in_progress' && !ctx.events.length) add('low', 'No progress updates recorded.');
   }

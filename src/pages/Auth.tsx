@@ -75,7 +75,7 @@ export function Invitations({ onAccepted }: { onAccepted?: (business: string) =>
     <div className="notice">
       <strong>Invitations for you</strong>
       {data.map((i) => (
-        <p key={i.id}>{i.business_name} as {label(i.role)}{' '}
+        <p key={i.id}>{i.business_name} as {i.roles.map(label).join(', ')}{' '}
           <button className="primary" disabled={action.busy} onClick={() => action.run(async () => { const b = await must<string>(sb.rpc('accept_invitation', { p_id: i.id })); select(b); await refresh(); onAccepted?.(b); })}>Accept</button></p>
       ))}
       <Alert error={action.error} />

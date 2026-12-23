@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../lib/context';
-import { list, must, sb, type Row } from '../lib/supabase';
+import { list, listVersions, must, sb, type Row } from '../lib/supabase';
 import { baseScenario, D, simulate, type Scenario } from '../lib/calc';
 import { date, money } from '../lib/format';
 import { Alert, Badge, Card, Empty, Form, Loading, Page, Stat, Tabs, useAction, useLoad, type FieldDef } from '../ui/kit';
@@ -25,7 +25,7 @@ export function Costing() {
   const nav = useNavigate();
   const [q, setQ] = useSearchParams();
   const tab = q.get('tab') ?? 'Cost sheets';
-  const { data, error } = useLoad(() => Promise.all([list('cost_sheets', bid), list('products', bid, {}, 'name'), list('product_versions', bid, {}, 'version_no')]), [bid]);
+  const { data, error } = useLoad(() => Promise.all([list('cost_sheets', bid), list('products', bid, {}, 'name'), listVersions(bid)]), [bid]);
   if (!can('costing')) return <Page title="Costing"><Card><Empty>Your role does not include costing information.</Empty></Card></Page>;
   if (!data) return <Page title="Costing"><Loading error={error} /></Page>;
   const [sheets, products, versions] = data;

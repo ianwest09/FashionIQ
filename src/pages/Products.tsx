@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../lib/context';
-import { list, must, sb, type Row } from '../lib/supabase';
+import { list, listVersions, must, sb, type Row } from '../lib/supabase';
 import { validateProduct } from '../lib/analysis';
 import { D, labourCost, materialsCost } from '../lib/calc';
 import { date, label, money } from '../lib/format';
@@ -95,7 +95,7 @@ export function ProductDetail() {
   const { data, error, reload } = useLoad(async () => {
     const [product, versions, samples, sheets, materials, suppliers, points, bom, ops] = await Promise.all([
       must<Row>(sb.from('products').select('*').eq('id', id).eq('business_id', bid).single()),
-      list('product_versions', bid, { product_id: id }, 'version_no'), list('samples', bid, { product_id: id }), list('cost_sheets', bid, { product_id: id }),
+      listVersions(bid, id), list('samples', bid, { product_id: id }), list('cost_sheets', bid, { product_id: id }),
       list('materials', bid, {}, 'name'), list('suppliers', bid, {}, 'name'), list('measurement_points', bid, {}, 'code'), list('bom_lines', bid, {}, 'component'), list('operations', bid, {}, 'seq'),
     ]);
     return { product, versions, samples, sheets, materials, suppliers, points, bom, ops };
@@ -133,7 +133,7 @@ export function ProductDetail() {
 
   return (
     <Page title={product.name} kicker={`${product.sku} · ${label(product.status)}`} back="/products"
-      actions={<>{can('design') && <button onClick={duplicate}>Duplicate</button>}{v && <><Link className="button" to={`/doc/tech_pack/${v.id}`}>Tech pack</Link><Link className="button" to={`/doc/product_brief/${product.id}`}>Brief</Link></>}</>}>
+      actions={<>{can('design') && <button onClick={duplicate}>Duplicate</button>}{v && can('techpack') && <Link className="button" to={`/doc/tech_pack/${v.id}`}>Tech pack</Link>}{v && <Link className="button" to={`/doc/product_brief/${product.id}`}>Brief</Link>}</>}>
       <Card><div className="product-top"><Image product={product} reload={reload} />
         <div>
           <dl className="facts">
@@ -155,7 +155,8 @@ export function ProductDetail() {
           <Alert error={action.error} />
         </div></div>
       </Card>
-      {!v ? <Card><Empty>Start version 1 to record specifications.</Empty></Card> : <>
+      {!v ? <Card><Empty>{can('design') ? 'Start version 1 to record specifications.' : 'No versions yet.'}</Empty></Card>
+        : !can('techpack') ? <Card><Empty>Your role does not include tech packs, specifications, measurements or samples.</Empty></Card> : <>
         <Tabs tabs={['Specification', 'Materials (BOM)', 'Construction', 'Measurements', 'Samples', 'Validator']} value={tab} onChange={setTab} />
         {tab === 'Specification' && <Card title={`Version ${v.version_no} specification`}>
           {locked || !can('design') ? <dl className="facts stack">{SPEC.map((f) => <div key={f.name}><dt>{f.label}</dt><dd>{v[f.name] || '—'}</dd></div>)}</dl>

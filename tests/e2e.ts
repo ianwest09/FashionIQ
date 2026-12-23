@@ -144,11 +144,19 @@ try {
   await go(p, '/products?tab=Library'); await click(p, 'Wrap Dress'); await click(p, 'Tech pack'); await sees(p, 'Bill of materials'); await sees(p, 'Measurement chart'); await click(p, 'Save snapshot'); await shot(p, '12-techpack'); await noSideScroll(p, 'tech pack'); step('tech pack export view');
 
   // Second tenant sees nothing; invited viewer is read-only
-  await go(p, '/settings'); await form(p, 'Team', { email: 'viewer@example.test', role: 'viewer' });
+  await go(p, '/settings'); await form(p, 'Team', { email: 'viewer@example.test' });
   const q = await newPage(); await q.goto(APP); await click(q, 'Create account'); await form(q, null, { full_name: 'Viewer', email: 'viewer@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(q, 'Invitations for you'); await click(q, 'Accept'); await sees(q, 'Decision Centre');
   await go(q, '/products'); await sees(q, 'Wrap Dress'); assert.ok(!(await body(q)).includes('+ Product'));
   await go(q, '/costing'); await sees(q, 'does not include costing'); step('invitation and viewer restrictions');
+  await go(p, '/settings'); await p.reload(); await sleep(500); await click(p, 'Edit roles');
+  const tick = async (role: string) => { await p.evaluate((role) => (document.querySelector(`.modal input[name="role_${role}"]`) as HTMLInputElement).click(), role); await sleep(100); };
+  await tick('sales_manager'); await shot(p, '12a-roles'); await noSideScroll(p, 'role editor'); await click(p, 'Save roles'); await sees(p, 'Sales manager'); await shot(p, '12b-team'); await noSideScroll(p, 'team');
+  await go(q, '/products'); await q.reload(); await sleep(400); await click(q, 'Wrap Dress'); await sees(q, 'does not include tech packs'); await shot(q, '12c-sales-product');
+  assert.ok(!(await body(q)).includes('Tech pack\n') && !(await body(q)).includes('Midi wrap dress'), 'Sales sees tech pack content');
+  await go(q, '/production'); await sees(q, 'Wrap Dress'); await go(q, '/'); await sees(q, 'Decision Centre'); await go(q, '/assistant'); step('role change to Sales hides tech packs');
+  await click(p, 'Edit roles'); await tick('designer'); await click(p, 'Save roles'); await sees(p, 'Designer');
+  await go(q, '/products'); await q.reload(); await sleep(400); await click(q, 'Wrap Dress'); await sees(q, 'Version 1 specification'); step('second role adds access');
   const o = await newPage(); await o.goto(APP); await click(o, 'Create account'); await form(o, null, { full_name: 'Other', email: 'other@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(o, 'Set up your business'); await form(o, null, { name: 'Other Label' }); await go(o, '/products'); await sees(o, 'No products yet'); step('tenant isolation in the UI');
 

@@ -16,7 +16,7 @@ beforeAll(async () => {
   A = (await one('alice', `select create_business('Atelier A') as id`)).id;
   B = (await one('bob', `select create_business('Studio B') as id`)).id;
   for (const [n, role] of [['des', 'designer'], ['view', 'viewer'], ['sales', 'sales_manager'], ['fin', 'finance_manager'], ['admin', 'administrator'], ['pm', 'production_manager']]) {
-    await q('alice', `insert into memberships(business_id,user_id,role) values ($1,$2,$3)`, [A, u[n], role]);
+    await q('alice', `insert into memberships(business_id,user_id,roles) values ($1,$2,array[$3]::member_role[])`, [A, u[n], role]);
   }
   product = (await one('des', `insert into products(business_id,name,sku) values ($1,'Wrap dress','WD-1') returning id`, [A])).id;
   v1 = (await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,1) returning id`, [A, product])).id;
@@ -58,16 +58,16 @@ describe('roles', () => {
     expect(await q('fin', 'select * from financial_entries')).toHaveLength(1);
   });
   it('nobody can self-promote', async () => {
-    expect(await q('des', `update memberships set role='owner' where user_id=$1 returning id`, [u.des])).toHaveLength(0);
-    expect(await q('admin', `update memberships set role='owner' where user_id=$1 returning id`, [u.admin])).toHaveLength(0);
-    await expect(q('admin', `insert into memberships(business_id,user_id,role) values ($1,$2,'owner')`, [A, u.outsider])).rejects.toThrow(/row-level security/);
-    await expect(q('admin', `insert into invitations(business_id,email,role) values ($1,'z@t.co','administrator')`, [A])).rejects.toThrow(/row-level security/);
+    expect(await q('des', `update memberships set roles='{owner}' where user_id=$1 returning id`, [u.des])).toHaveLength(0);
+    expect(await q('admin', `update memberships set roles='{owner}' where user_id=$1 returning id`, [u.admin])).toHaveLength(0);
+    await expect(q('admin', `insert into memberships(business_id,user_id,roles) values ($1,$2,'{owner}')`, [A, u.outsider])).rejects.toThrow(/row-level security/);
+    await expect(q('admin', `insert into invitations(business_id,email,roles) values ($1,'z@t.co','{administrator}')`, [A])).rejects.toThrow(/row-level security/);
   });
   it('keeps at least one owner', async () => {
     await expect(q('alice', `delete from memberships where user_id=$1 and business_id=$2`, [u.alice, A])).rejects.toThrow(/at least one Owner/);
   });
   it('invitations only work for the invited email', async () => {
-    const inv = await one('alice', `insert into invitations(business_id,email,role) values ($1,'outsider@t.co','viewer') returning id`, [A]);
+    const inv = await one('alice', `insert into invitations(business_id,email,roles) values ($1,'outsider@t.co','{viewer}') returning id`, [A]);
     await expect(q('bob', `select accept_invitation($1)`, [inv.id])).rejects.toThrow(/not found/);
     expect(await q('outsider', `select * from my_invitations()`)).toHaveLength(1);
     await q('outsider', `select accept_invitation($1)`, [inv.id]);
@@ -209,6 +209,58 @@ describe('SRS 1.0 rules', () => {
     await expect(q('alice', 'delete from supplier_payments')).rejects.toThrow(/permanent/);
     expect(await q('view', 'select * from supplier_payments')).toHaveLength(0);
     expect(await q('bob', 'select * from supplier_payments')).toHaveLength(0);
+  });
+});
+
+describe('multiple roles and the Sales restriction', () => {
+  const setRoles = (who: string, target: string, roles: string) => q(who, `update memberships set roles=$1 where business_id=$2 and user_id=$3 returning id`, [roles, A, u[target]]);
+  const tech = ['product_versions', 'bom_lines', 'operations', 'measurement_points', 'samples'];
+
+  it('Sales cannot read tech packs, saved copies or validation results', async () => {
+    await q('des', `insert into measurement_points(business_id,version_id,code,name,base_value)
+      select $1, id, 'A', 'Chest', 50 from product_versions where status='draft' limit 1`, [A]);
+    for (const t of tech) {
+      expect((await q('view', `select * from ${t}`)).length, t).toBeGreaterThan(0);
+      expect(await q('sales', `select * from ${t}`), t).toHaveLength(0);
+    }
+    await q('alice', `insert into assessments(business_id,kind,title,result) values ($1,'development_validation','v','{}')`, [A]);
+    expect((await q('sales', 'select kind from documents')).map((r) => r.kind)).not.toContain('tech_pack');
+    expect(await q('sales', `select * from assessments where kind='development_validation'`)).toHaveLength(0);
+  });
+  it('Sales still sees version numbers and status, and nothing else', async () => {
+    const rows = await q('sales', 'select * from version_summaries($1)', [A]);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.keys(rows[0]).sort()).toEqual(['approved_at', 'business_id', 'created_at', 'id', 'product_id', 'status', 'version_no']);
+    expect(await q('bob', 'select * from version_summaries($1)', [A])).toHaveLength(0);
+    await expect(q(null, 'select * from version_summaries($1)', [A])).rejects.toThrow(/permission denied/);
+  });
+  it('combines permissions and removes them again', async () => {
+    await setRoles('alice', 'sales', '{sales_manager,designer}');
+    expect((await q('sales', 'select * from product_versions')).length).toBeGreaterThan(0);
+    await q('sales', `insert into collections(business_id,name) values ($1,'Both')`, [A]);
+    await q('sales', `insert into customers(business_id,name) values ($1,'Both')`, [A]);
+    await setRoles('alice', 'sales', '{sales_manager}');
+    expect(await q('sales', 'select * from product_versions')).toHaveLength(0);
+    await expect(q('sales', `insert into collections(business_id,name) values ($1,'x')`, [A])).rejects.toThrow(/row-level security/);
+  });
+  it('rejects empty, duplicate and viewer-combined role sets', async () => {
+    for (const bad of ['{}', '{designer,designer}', '{viewer,sales_manager}', '{NULL}']) {
+      await expect(setRoles('alice', 'sales', bad), bad).rejects.toThrow(/roles_check/);
+    }
+    await expect(q('alice', `insert into invitations(business_id,email,roles) values ($1,'y@t.co','{owner,designer}')`, [A])).rejects.toThrow(/roles_check/);
+  });
+  it('an Administrator cannot grant or touch Owner or Administrator roles', async () => {
+    await expect(setRoles('admin', 'des', '{designer,administrator}')).rejects.toThrow(/row-level security/);
+    await expect(setRoles('admin', 'des', '{designer,owner}')).rejects.toThrow(/row-level security/);
+    await expect(q('admin', `insert into invitations(business_id,email,roles) values ($1,'y@t.co','{designer,administrator}')`, [A])).rejects.toThrow(/row-level security/);
+    expect(await setRoles('admin', 'des', '{designer,sales_manager}')).toHaveLength(1);
+    await setRoles('alice', 'des', '{designer,administrator}');
+    await setRoles('alice', 'fin', '{finance_manager,administrator}');
+    expect(await setRoles('admin', 'fin', '{viewer}')).toHaveLength(0);
+    await setRoles('alice', 'des', '{designer}'); await setRoles('alice', 'fin', '{finance_manager}');
+  });
+  it('the last Owner cannot drop the Owner role', async () => {
+    await expect(setRoles('alice', 'alice', '{designer}')).rejects.toThrow(/at least one Owner/);
   });
 });
 

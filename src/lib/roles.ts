@@ -14,7 +14,10 @@ const AREAS: Record<string, Role[]> = {
   sales: [...A,'sales_manager'],
   money_read: [...A,'finance_manager','sales_manager'],
   passport: [...A,'designer','technical_designer','production_manager'],
+  quality_read: ROLES.filter((r) => r !== 'finance_manager' && r !== 'sales_manager'),
+  techpack: ROLES.filter((r) => r !== 'sales_manager'),
   work: ROLES.filter((r) => r !== 'viewer'),
   read: [...ROLES],
 };
-export const allowed = (role: Role | undefined, area: string) => !!role && AREAS[area]?.includes(role);
+/** A person may hold several roles; permissions are the union of them. */
+export const allowed = (roles: Role[], area: string) => roles.some((r) => AREAS[area]?.includes(r));

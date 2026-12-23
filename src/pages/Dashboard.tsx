@@ -33,7 +33,7 @@ export default function Dashboard() {
   x.approval_requests.filter((a) => a.status === 'pending').forEach((a) => add('Approval', `Recommendation: ${a.title}`, '/assistant'));
   for (const o of data.orders.filter((o) => !['completed', 'cancelled'].includes(o.status))) {
     const r = productionRisk(o, { version: data.versions.find((v) => v.id === o.version_id), manufacturer: data.suppliers.find((s) => s.id === o.manufacturer_id),
-      inspections: x.inspections.filter((i) => i.order_id === o.id), defects: x.defects.filter((i) => i.order_id === o.id), samples: x.samples, events: x.production_events.filter((i) => i.order_id === o.id) });
+      inspections: x.inspections.filter((i) => i.order_id === o.id), defects: x.defects.filter((i) => i.order_id === o.id), samples: can('techpack') ? x.samples : undefined, events: x.production_events.filter((i) => i.order_id === o.id) });
     if (r.level !== 'low') add('Risk', `${o.number} ${name(o.product_id)}: ${r.risks[0].text}`, `/production/${o.id}`);
   }
   const openDefects = x.defects.filter((d) => d.action_status !== 'closed');

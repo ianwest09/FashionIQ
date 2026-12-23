@@ -23,3 +23,12 @@ export async function list(table: string, businessId: string, match: Row = {}, o
     .order(order, { ascending: order !== 'created_at' }).limit(1000);
   return must(q);
 }
+
+/** Versions as the current user may see them: everyone gets number and status; specifications only with tech pack access. */
+export async function listVersions(businessId: string, productId?: string): Promise<Row[]> {
+  const [summaries, full] = await Promise.all([
+    must<Row[]>(sb.rpc('version_summaries', { p_business: businessId })),
+    list('product_versions', businessId, productId ? { product_id: productId } : {}, 'version_no'),
+  ]);
+  return summaries.filter((v) => !productId || v.product_id === productId).map((v) => ({ ...v, ...full.find((f) => f.id === v.id) }));
+}
