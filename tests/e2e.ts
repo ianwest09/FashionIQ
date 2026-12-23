@@ -20,7 +20,7 @@ async function newPage(width = 393, height = 851) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setViewport({ width, height, isMobile: width < 700, hasTouch: width < 700 });
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? d.defaultValue() : undefined));
   page.on('pageerror', (e) => errors.push(String(e)));
   return page;
 }
@@ -80,7 +80,7 @@ let p!: Page;
 try {
   p = await newPage();
   await p.goto(APP); await sees(p, 'Sign in'); await shot(p, '01-signin');
-  await click(p, 'Create account'); await form(p, null, { full_name: 'Thandi M', email: 'thandi@example.test', password: 'long-password' });
+  await click(p, 'Create account'); await form(p, null, { full_name: 'Thandi M', email: 'thandi@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(p, 'Set up your business'); await form(p, null, { name: 'Test Atelier' }); await sees(p, 'Decision Centre'); step('register and create business');
 
   await go(p, '/business'); await form(p, 'Business builder', { description: 'Linen womenswear', target_market: 'Working women in Cape Town' });
@@ -98,6 +98,7 @@ try {
   await click(p, 'Measurements'); await click(p, '+ Point'); await form(p, 'New point', { code: 'A', name: 'Chest', base_value: '50', grade_step: '2.5' }); await sees(p, '47.5');
   await click(p, 'Validator'); await sees(p, 'required checks pass'); await shot(p, '04-validator'); await noSideScroll(p, 'validator');
   await click(p, 'Submit for approval'); await sees(p, 'In review'); await click(p, 'Approve'); await sees(p, 'Changes need a new version'); await shot(p, '05-product'); step('product, BOM, construction, grading, approval');
+  await click(p, 'Samples'); await click(p, '+ Sample'); await form(p, 'New sample', { reference: 'S-1', sample_type: 'pre_production', status: 'approved' }); await sees(p, 'S-1'); step('approved sample');
 
   await go(p, '/costing'); await form(p, 'New cost sheet', { version_id: 'Wrap Dress', overhead_per_unit: '35', retail_markup: '2.2' });
   await sees(p, 'R326.12'); await sees(p, 'R1 434.93'); await shot(p, '06-costsheet'); await noSideScroll(p, 'cost sheet');
@@ -108,7 +109,9 @@ try {
 
   await go(p, '/production?tab=Purchase+orders'); await form(p, 'New purchase order', { supplier_id: 'Test CMT' });
   await click(p, '+ Line'); await form(p, 'New line', { description: 'Linen', quantity: '100', unit_price: '89.90' }); await sees(p, 'R8 990.00');
-  await click(p, 'Request approval'); await click(p, 'Approve'); await click(p, 'Mark as issued'); await sees(p, 'Issued'); step('purchase order approval');
+  await click(p, 'Request approval'); await click(p, 'Approve'); await click(p, 'Mark as issued'); await sees(p, 'Issued');
+  await form(p, 'Supplier payments', { amount: '990' }); await sees(p, 'outstanding R8 000.00'); await shot(p, '07b-po'); await noSideScroll(p, 'purchase order');
+  await click(p, 'Revise'); await sees(p, 'Draft'); await sees(p, 'Linen'); step('purchase order approval, payment, revision');
 
   await go(p, '/production'); await form(p, 'Plan production', { version_id: 'Wrap Dress', manufacturer_id: 'Test CMT', quantity: '20', due_date: '2027-03-01' });
   await sees(p, 'Production Risk Monitor'); await sees(p, 'Materials not confirmed');
@@ -142,14 +145,18 @@ try {
 
   // Second tenant sees nothing; invited viewer is read-only
   await go(p, '/settings'); await form(p, 'Team', { email: 'viewer@example.test', role: 'viewer' });
-  const q = await newPage(); await q.goto(APP); await click(q, 'Create account'); await form(q, null, { full_name: 'Viewer', email: 'viewer@example.test', password: 'long-password' });
+  const q = await newPage(); await q.goto(APP); await click(q, 'Create account'); await form(q, null, { full_name: 'Viewer', email: 'viewer@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(q, 'Invitations for you'); await click(q, 'Accept'); await sees(q, 'Decision Centre');
   await go(q, '/products'); await sees(q, 'Wrap Dress'); assert.ok(!(await body(q)).includes('+ Product'));
   await go(q, '/costing'); await sees(q, 'does not include costing'); step('invitation and viewer restrictions');
-  const o = await newPage(); await o.goto(APP); await click(o, 'Create account'); await form(o, null, { full_name: 'Other', email: 'other@example.test', password: 'long-password' });
+  const o = await newPage(); await o.goto(APP); await click(o, 'Create account'); await form(o, null, { full_name: 'Other', email: 'other@example.test', password: 'long-password', confirm: 'long-password' });
   await sees(o, 'Set up your business'); await form(o, null, { name: 'Other Label' }); await go(o, '/products'); await sees(o, 'No products yet'); step('tenant isolation in the UI');
 
   const d = await newPage(1366, 900); await d.goto(APP); await form(d, null, { email: 'thandi@example.test', password: 'long-password' }); await sees(d, 'Decision Centre'); await shot(d, '13-desktop');
+  await go(d, '/products?tab=Materials'); await click(d, '+ Material'); await form(d, 'New material', { name: 'Linen', unit_price: '89.90' }); await click(d, 'Price history'); await sees(d, 'R89.90 per m');
+  await go(d, '/products'); await click(d, 'Wrap Dress'); await click(d, 'Duplicate'); await sees(d, 'Wrap Dress (copy)'); step('price history and duplicate');
+  await go(d, '/business?tab=Brand'); await form(d, 'Brand foundation', { name: 'First' }); await sees(d, '+ New brand'); await click(d, '+ New brand'); await form(d, 'Brand foundation', { name: 'Second' }); await click(d, 'First'); step('multiple brands');
+  await go(d, '/'); await sees(d, 'Owed to suppliers'); await shot(d, '14-dashboard'); step('dashboard money cards');
   assert.deepEqual(errors, [], 'browser errors'); console.log('\nAll browser checks passed.');
 } catch (e) {
   if (p) { await shot(p, 'failure'); console.log((await body(p)).slice(0, 1500)); }

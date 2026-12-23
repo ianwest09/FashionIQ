@@ -14,7 +14,7 @@ type Item = { kind: 'Approval' | 'Risk' | 'Issue' | 'Warning'; text: string; to:
 export default function Dashboard() {
   const { business, bid, can } = useApp();
   const { data, error, reload } = useLoad(async () => {
-    const d = await loadBusinessData(business!, ['inspections', 'defects', 'samples', 'production_events', 'purchase_orders', 'quotations', 'tasks', 'approval_requests', 'payments', 'collections']);
+    const d = await loadBusinessData(business!, ['inspections', 'defects', 'samples', 'production_events', 'purchase_orders', 'quotations', 'tasks', 'approval_requests', 'payments', 'collections', 'sale_items', 'supplier_payments']);
     const [levels, balances] = await Promise.all([
       must<Row[]>(sb.from('inventory_levels').select('*').eq('business_id', bid)),
       must<Row[]>(sb.from('sale_balances').select('*').eq('business_id', bid)),
@@ -57,9 +57,33 @@ export default function Dashboard() {
   const owed = sum(data.balances.filter((s) => ['confirmed', 'fulfilled'].includes(s.status) && s.currency === cur).map((s) => s.balance));
   const actions = realityCheck(data).find((s) => s.title === 'Recommended next actions')!.items;
   const active = data.orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
+  const totalSales = sum(confirmed.map((s) => s.total));
+  const committed = x.purchase_orders.filter((p) => ['approved', 'issued', 'received'].includes(p.status) && p.currency === cur);
+  const payable = sum(committed.map((p) => p.total)).minus(sum(x.supplier_payments.filter((p) => committed.some((o) => o.id === p.po_id)).map((p) => p.amount)));
+  // Gross profit is an estimate: sold quantity against the newest cost sheet of each product.
+  const sold = x.sale_items.filter((i) => confirmed.some((s) => s.id === i.sale_id));
+  const costOf = (id: string) => [...data.sheets].filter((s) => s.product_id === id && s.currency === cur).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.total_cost;
+  const costed = sold.filter((i) => costOf(i.product_id) !== undefined);
+  const costedSales = sum(costed.map((i) => i.line_total));
+  const grossProfit = costedSales.minus(sum(costed.map((i) => D(i.quantity).times(D(costOf(i.product_id))))));
 
   return (
     <Page title="Dashboard" kicker={business!.name}>
+      <div className="actions">
+        {([['Product', '/products', 'design'], ['Collection', '/products?tab=Collections', 'brand'], ['Cost sheet', '/costing', 'finance'], ['Supplier', '/production?tab=Suppliers', 'production'], ['Production order', '/production', 'production'], ['Customer', '/customers', 'sales'], ['Document', '/documents', 'work']] as const)
+          .filter(([, , area]) => can(area)).map(([text, to]) => <Link key={text} className="button" to={to}>+ {text}</Link>)}
+      </div>
+      {can('money_read') && <div className="stats">
+        <Stat name="Total sales" value={money(totalSales, cur)} hint={`${confirmed.length} confirmed orders`} />
+        <Stat name="Gross profit (estimate)" value={costed.length ? money(grossProfit, cur) : '—'} hint={costed.length ? `margin ${costedSales.gt(0) ? grossProfit.times(100).div(costedSales).toFixed(1) : '—'}%${sold.length > costed.length ? `, ${sold.length - costed.length} line(s) uncosted` : ''}` : 'Needs sales of costed products'} />
+        {can('costing') && <Stat name="Owed to suppliers" value={money(payable, cur)} />}
+      </div>}
+      <div className="stats">
+        <Stat name="Collections" value={x.collections.filter((c) => c.status !== 'archived').length} />
+        <Stat name="Awaiting approval" value={data.versions.filter((v) => v.status === 'in_review').length} />
+        {can('costing') && <Stat name="Open quotes" value={x.quotations.filter((q) => ['requested', 'received'].includes(q.status) && !(q.valid_until && q.valid_until < today())).length} />}
+        <Stat name="Quality issues" value={openDefects.length} />
+      </div>
       <div className="stats">
         <Stat name="Needs attention" value={items.length} tone={items.length ? 'warn' : ''} />
         <Stat name="Products" value={data.products.length} hint={`${data.versions.filter((v) => v.status === 'approved').length} approved versions`} />

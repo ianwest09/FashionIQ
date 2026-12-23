@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useApp } from '../lib/context';
 import { list, must, sb } from '../lib/supabase';
@@ -14,6 +15,8 @@ const t = (name: string, label: string, hint?: string): FieldDef => ({ name, lab
 
 const BUILDER: FieldDef[] = [
   { name: 'name', label: 'Business name', required: true }, { name: 'legal_name', label: 'Legal name' },
+  { name: 'business_type', label: 'Business type', type: 'select', options: ['sole_proprietor', 'private_company', 'partnership', 'cooperative', 'non_profit', 'other'] },
+  { name: 'registration_number', label: 'Registration number' }, { name: 'tax_reference', label: 'Tax reference' }, { name: 'website', label: 'Website', type: 'url' },
   { name: 'stage', label: 'Stage', type: 'select', options: ['idea', 'pre_launch', 'launched', 'growing', 'established'] },
   { name: 'business_model', label: 'Business model', type: 'select', options: ['made_to_order', 'ready_to_wear', 'bespoke', 'wholesale', 'manufacturer', 'studio_service'] },
   t('description', 'The idea: what do you make?'), t('problem_solved', 'What customer problem does it solve?'),
@@ -23,6 +26,7 @@ const BRAND: FieldDef[] = [
   { name: 'name', label: 'Brand name', required: true }, t('mission', 'Mission'), t('vision', 'Vision'), t('brand_values', 'Core values', 'Three words that are easy to explain and keep.'),
   t('positioning', 'Positioning', 'Where you sit on price and quality against competitors.'), t('differentiation', 'What makes you different?'),
   t('target_customer', 'Target customer'), t('tone_of_voice', 'Tone of voice'), t('visual_identity', 'Visual identity (colours, type, packaging)'), t('story', 'Brand story'),
+  t('personality', 'Brand personality'), t('colour_palette', 'Colour palette', 'Names and hex or Pantone codes.'), t('typography', 'Typography'), t('guidelines', 'Brand guidelines'),
 ];
 
 function Builder() {
@@ -38,12 +42,17 @@ function Builder() {
 function Brand() {
   const { bid, can } = useApp();
   const { data, error, reload } = useLoad(() => list('brands', bid), [bid]);
+  const [chosen, setChosen] = useState<string>();
   if (!data) return <Loading error={error} />;
-  const brand = data[0];
+  const brand = chosen === 'new' ? undefined : data.find((b) => b.id === chosen) ?? data[data.length - 1];
   return (
     <Card title="Brand foundation">
-      {can('design') ? <Form key={brand?.updated_at ?? 'new'} fields={BRAND} initial={brand} submit="Save brand" onSubmit={async (v) => {
-        await must(brand ? sb.from('brands').update(v).eq('id', brand.id).select().single() : sb.from('brands').insert({ ...v, business_id: bid }).select().single()); reload();
+      {(data.length > 1 || (data.length > 0 && can('brand'))) && <div className="versions">
+        {data.map((b) => <button key={b.id} className={b.id === brand?.id ? 'chip on' : 'chip'} onClick={() => setChosen(b.id)}>{b.name}</button>)}
+        {can('brand') && <button className={chosen === 'new' ? 'chip on' : 'chip'} onClick={() => setChosen('new')}>+ New brand</button>}
+      </div>}
+      {can('brand') ? <Form key={brand ? brand.id + brand.updated_at : 'new'} fields={BRAND} initial={brand} submit="Save brand" onSubmit={async (v) => {
+        await must(brand ? sb.from('brands').update(v).eq('id', brand.id).select().single() : sb.from('brands').insert({ ...v, business_id: bid }).select().single()); setChosen(brand?.id); reload();
       }} /> : brand ? <dl className="facts">{BRAND.map((f) => <div key={f.name}><dt>{f.label}</dt><dd>{brand[f.name] || '—'}</dd></div>)}</dl> : <Empty>No brand recorded.</Empty>}
     </Card>
   );

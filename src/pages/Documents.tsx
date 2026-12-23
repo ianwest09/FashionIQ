@@ -52,10 +52,11 @@ async function build(kind: string, id: string, business: Row): Promise<Doc> {
     const meta: [string, unknown][] = [['SKU', p.sku], ['Version', v.version_no], ['Base size', v.base_size], ['Approved', v.approved_at ? date(v.approved_at) : 'Not approved']];
     if (kind === 'measurement_chart') return { type: 'Measurement chart', title: p.name, status: v.status, meta, sections: [chart, { heading: 'How to measure', rows: points.map((m) => [`${m.code} ${m.name}`, m.how_to_measure]) }] };
     return { type: 'Tech pack', title: p.name, status: v.status, meta, sections: [
-      { heading: 'Specification', rows: rows(v, ['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'care_instructions', 'notes']) },
+      { heading: 'Specification', rows: rows(v, ['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'colour_spec', 'label_trim_spec', 'packaging_spec', 'care_instructions', 'notes']) },
       { heading: 'Bill of materials', table: { head: ['Component', 'Category', 'Consumption', 'Wastage'], body: bom.map((l) => [l.component, label(l.category), `${D(l.consumption)} ${l.unit}`, `${D(l.wastage_pct)}%`]) } },
       { heading: 'Construction', table: { head: ['Step', 'Operation', 'Seam', 'Stitch', 'SPI'], body: ops.map((o) => [o.seq, o.name, o.seam_type, o.stitch_type, o.stitches_per_inch]) } },
       chart,
+      { heading: 'Revision history', table: { head: ['Version', 'Status', 'Approved'], body: (await list('product_versions', bid, { product_id: p.id }, 'version_no')).map((x) => [x.version_no, label(x.status), x.approved_at ? date(x.approved_at) : '']) } },
     ] };
   }
   if (kind === 'cost_sheet') {
@@ -67,8 +68,8 @@ async function build(kind: string, id: string, business: Row): Promise<Doc> {
     return { type: 'Cost sheet (confidential)', title: p.name, status: s.status, meta: [['Version', v.version_no], ['Sheet', s.name], ['Currency', s.currency]], sections: [
       { heading: 'Materials', table: { head: ['Component', 'Qty', 'Wastage', 'Unit price', 'Basis'], body: bom.map((l) => [l.component, `${D(l.consumption)} ${l.unit}`, `${D(l.wastage_pct)}%`, m(l.unit_price), label(l.price_basis)]) } },
       { heading: 'Labour', table: { head: ['Operation', 'Minutes', 'Rate / min'], body: ops.map((o) => [o.name, String(D(o.minutes)), m(o.rate_per_minute)]) } },
-      { heading: 'Summary', rows: [['Materials', m(s.materials_cost)], ['Labour', m(s.labour_cost)], ['Overhead', m(s.overhead_per_unit)], ['Other', m(s.other_per_unit)], ['Unit cost', m(s.total_cost)],
-        [`Wholesale (×${D(s.wholesale_markup)})`, m(s.wholesale_price)], [`Retail (×${D(s.retail_markup)})`, m(s.retail_price)], ['Retail incl. VAT', m(s.retail_price_incl_vat)], ['Retail margin', `${s.retail_margin_pct ?? '—'}%`]] },
+      { heading: 'Summary', rows: [['Materials', m(s.materials_cost)], ['Labour', m(s.labour_cost)], ['Manufacturing', m(s.manufacturing_per_unit)], ['Packaging', m(s.packaging_per_unit)], ['Logistics', m(s.logistics_per_unit)], ['Overhead', m(s.overhead_per_unit)], ['Additional', m(s.other_per_unit)], ['Cost status', label(s.cost_status)], ['Unit cost', m(s.total_cost)],
+        [s.pricing_method === 'margin' ? `Wholesale (${D(s.target_wholesale_margin)}% target margin)` : `Wholesale (×${D(s.wholesale_markup)})`, m(s.wholesale_price)], [s.pricing_method === 'margin' ? `Retail (${D(s.target_retail_margin)}% target margin)` : `Retail (×${D(s.retail_markup)})`, m(s.retail_price)], ['Retail incl. VAT', m(s.retail_price_incl_vat)], ['Retail margin', `${s.retail_margin_pct ?? '—'}%`]] },
     ] };
   }
   if (kind === 'pricing_report') {

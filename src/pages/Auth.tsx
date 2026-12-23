@@ -18,12 +18,13 @@ export function AuthScreen() {
   }, []);
   const email = { name: 'email', label: 'Email', type: 'email' as const, required: true, wide: true };
   const password = { name: 'password', label: 'Password', type: 'password' as const, required: true, wide: true, hint: mode === 'up' ? 'At least 8 characters.' : undefined };
-  const fields = mode === 'up' ? [{ name: 'full_name', label: 'Your name', required: true, wide: true }, email, password] : mode === 'in' ? [email, password] : [email];
+  const fields = mode === 'up' ? [{ name: 'full_name', label: 'Your name', required: true, wide: true }, email, password, { ...password, name: 'confirm', label: 'Confirm password', hint: undefined }] : mode === 'in' ? [email, password] : [email];
   const submit = async (v: Row) => {
     setNotice('');
     if (mode === 'in') check(await sb.auth.signInWithPassword({ email: v.email, password: v.password }));
     else if (mode === 'up') {
       if (v.password.length < 8) throw new Error('Use at least 8 characters.');
+      if (v.password !== v.confirm) throw new Error('The passwords do not match.');
       const { data } = check(await sb.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.full_name }, emailRedirectTo: here() } }));
       if (!data.session) setNotice('Check your email and confirm your address, then come back here and sign in.');
     } else {
@@ -89,7 +90,13 @@ export function NewBusinessForm({ done }: { done?: () => void }) {
       { name: 'name', label: 'Business name', required: true, wide: true },
       { name: 'country', label: 'Country', def: 'South Africa', required: true },
       { name: 'currency', label: 'Currency', type: 'select', options: CURRENCIES, def: 'ZAR', required: true },
-    ]} onSubmit={async (v) => { const id = await must<string>(sb.rpc('create_business', { p_name: v.name, p_currency: v.currency, p_country: v.country })); select(id); await refresh(); done?.(); }} />
+      { name: 'business_type', label: 'Business type', type: 'select', options: ['sole_proprietor', 'private_company', 'partnership', 'cooperative', 'non_profit', 'other'] },
+      { name: 'email', label: 'Business email', type: 'email' }, { name: 'phone', label: 'Business phone' },
+    ]} onSubmit={async (v) => {
+      const id = await must<string>(sb.rpc('create_business', { p_name: v.name, p_currency: v.currency, p_country: v.country }));
+      const extra = { business_type: v.business_type, email: v.email, phone: v.phone };
+      if (Object.values(extra).some(Boolean)) await must(sb.from('businesses').update(extra).eq('id', id).select().single());
+      select(id); await refresh(); done?.(); }} />
   );
 }
 

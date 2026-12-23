@@ -5,7 +5,7 @@ import { list, must, sb, type Row } from '../lib/supabase';
 import { validateProduct } from '../lib/analysis';
 import { D, labourCost, materialsCost } from '../lib/calc';
 import { date, label, money } from '../lib/format';
-import { Alert, Badge, Card, Empty, Form, Loading, Page, Tabs, useAction, useLoad, type FieldDef } from '../ui/kit';
+import { Alert, Badge, Card, Empty, Form, Loading, Modal, Page, Tabs, useAction, useLoad, type FieldDef } from '../ui/kit';
 import { Resource } from '../ui/Resource';
 import { CURRENCIES, PRICE_BASIS, R, fieldHelpers as h } from '../resources';
 
@@ -13,7 +13,7 @@ const productFields = (collections: Row[]): FieldDef[] => [
   h.t('name', 'Product name', { required: true }), h.t('sku', 'SKU', { required: true }), h.t('category', 'Category (dress, shirt…)'),
   h.s('collection_id', 'Collection', collections.map((c) => ({ value: c.id, label: c.name }))),
   h.s('collection_role', 'Role in the range', ['signature', 'profit_generator', 'transaction_builder', 'image_enhancer'], { hint: 'What this piece is for.' }),
-  h.ta('concept', 'Concept'), h.ta('description', 'Description'), h.n('target_retail_price', 'Target retail price'), h.cur(),
+  h.ta('concept', 'Concept'), h.ta('description', 'Description'), h.t('target_customer', 'Target customer'), h.n('target_retail_price', 'Target retail price'), h.cur(),
   h.s('status', 'Status', ['concept', 'development', 'sampling', 'ready', 'in_production', 'active', 'discontinued'], { required: true, def: 'concept' }),
   h.t('clo3d_reference', 'CLO3D file / render reference', { hint: 'A reference only. FASHION IQ does not connect to CLO3D.' }),
 ];
@@ -23,6 +23,7 @@ export function Products() {
   const nav = useNavigate();
   const [q, setQ] = useSearchParams();
   const tab = q.get('tab') ?? 'Library';
+  const [history, setHistory] = useState<Row | null>(null);
   const { data: collections } = useLoad(() => list('collections', bid), [bid, tab]);
   return (
     <Page title="Products" kicker="Product development studio">
@@ -31,14 +32,28 @@ export function Products() {
         empty="No products yet. Add your first style to start a version, tech pack and cost sheet."
         columns={[{ key: 'name', label: 'Product' }, { key: 'sku', label: 'SKU' }, { key: 'collection_id', label: 'Collection', render: (r) => collections?.find((c) => c.id === r.collection_id)?.name ?? '—' }, { key: 'status', label: 'Status', kind: 'badge' }]} />}
       {tab === 'Collections' && <Resource {...R.collections} />}
-      {tab === 'Materials' && <Resource {...R.materials} />}
+      {tab === 'Materials' && <Resource {...R.materials} rowActions={(r) => <button className="ghost" onClick={() => setHistory(r)}>Price history</button>} />}
+      {history && <PriceHistory material={history} onClose={() => setHistory(null)} />}
     </Page>
+  );
+}
+
+function PriceHistory({ material, onClose }: { material: Row; onClose: () => void }) {
+  const { bid, can } = useApp();
+  const { data, error } = useLoad(() => must<Row[]>(sb.from('material_prices').select('*').eq('business_id', bid).eq('material_id', material.id).order('recorded_at', { ascending: false })), [material.id]);
+  return (
+    <Modal title={`Price history: ${material.name}`} onClose={onClose}>
+      {!can('costing') ? <Empty>Your role does not include price history.</Empty> : !data ? <Loading error={error} />
+        : !data.length ? <Empty>No prices recorded.</Empty>
+        : <ul className="feed">{data.map((p) => <li key={p.id}><Badge value={p.price_basis} /><span>{money(p.unit_price, p.currency)} per {material.unit}</span><span className="muted">{date(p.recorded_at)}</span></li>)}</ul>}
+    </Modal>
   );
 }
 
 const SPEC: FieldDef[] = [
   h.ta('design_spec', 'Design: silhouette, details, colourways'), h.ta('construction_spec', 'Construction: assembly, seams, finishes'),
   h.ta('material_spec', 'Materials: fabric requirements and substitutes'), h.ta('technical_spec', 'Technical: pattern notes, artwork, labels, placement'),
+  h.ta('colour_spec', 'Colours and colourway references'), h.ta('label_trim_spec', 'Labels and trims'), h.ta('packaging_spec', 'Packaging'),
   h.ta('care_instructions', 'Care instructions'), h.t('size_range', 'Sizes (comma separated)', { hint: 'e.g. XS,S,M,L,XL' }), h.t('base_size', 'Base / sample size'), h.ta('notes', 'Notes'),
 ];
 export const sizesOf = (v: Row) => String(v.size_range ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -78,14 +93,15 @@ export function ProductDetail() {
   const [vid, setVid] = useState('');
   const [tab, setTab] = useState('Specification');
   const { data, error, reload } = useLoad(async () => {
-    const [product, versions, samples, sheets, materials, points, bom, ops] = await Promise.all([
+    const [product, versions, samples, sheets, materials, suppliers, points, bom, ops] = await Promise.all([
       must<Row>(sb.from('products').select('*').eq('id', id).eq('business_id', bid).single()),
       list('product_versions', bid, { product_id: id }, 'version_no'), list('samples', bid, { product_id: id }), list('cost_sheets', bid, { product_id: id }),
-      list('materials', bid, {}, 'name'), list('measurement_points', bid, {}, 'code'), list('bom_lines', bid, {}, 'component'), list('operations', bid, {}, 'seq'),
+      list('materials', bid, {}, 'name'), list('suppliers', bid, {}, 'name'), list('measurement_points', bid, {}, 'code'), list('bom_lines', bid, {}, 'component'), list('operations', bid, {}, 'seq'),
     ]);
-    return { product, versions, samples, sheets, materials, points, bom, ops };
+    return { product, versions, samples, sheets, materials, suppliers, points, bom, ops };
   }, [id, bid]);
   const action = useAction(reload);
+  const nav = useNavigate();
   if (!data) return <Page title="Product" back="/products"><Loading error={error} /></Page>;
   const { product, versions } = data;
   const v: Row | undefined = versions.find((x) => x.id === vid) ?? versions[versions.length - 1];
@@ -94,12 +110,22 @@ export function ProductDetail() {
 
   const newVersion = () => action.run(async () => {
     const next = Math.max(0, ...versions.map((x) => x.version_no)) + 1;
-    const keep = v ? Object.fromEntries(['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'care_instructions', 'base_size', 'size_range'].map((k) => [k, v[k]])) : {};
+    const keep = v ? Object.fromEntries(['design_spec', 'construction_spec', 'material_spec', 'technical_spec', 'colour_spec', 'label_trim_spec', 'packaging_spec', 'care_instructions', 'base_size', 'size_range'].map((k) => [k, v[k]])) : {};
     const created = await must<Row>(sb.from('product_versions').insert({ ...keep, business_id: bid, product_id: id, version_no: next }).select().single());
     const copy = async (table: string, rows: Row[]) => rows.length && must(sb.from(table).insert(rows.map(({ id: _i, created_at, updated_at, created_by, deleted_at, ...r }) => ({ ...r, version_id: created.id }))).select());
     await copy('bom_lines', bom); await copy('operations', ops); await copy('measurement_points', points);
     setVid(created.id);
   });
+  // Copies the product record only: versions and approvals belong to the original.
+  const duplicate = () => {
+    const sku = prompt('SKU for the copy (must be unique)', `${product.sku}-COPY`)?.trim();
+    if (!sku) return;
+    action.run(async () => {
+      const { id: _i, business_id, created_at, updated_at, created_by, deleted_at, ...rest } = product;
+      const copy = await must<Row>(sb.from('products').insert({ ...rest, business_id: bid, sku, name: `${product.name} (copy)`, status: 'concept' }).select().single());
+      nav(`/products/${copy.id}`);
+    });
+  };
   const setStatus = (status: string, question: string) => confirm(question) && action.run(() => must(sb.from('product_versions').update({ status }).eq('id', v!.id).select().single()));
   const lock = { readOnly: locked, fixed: { version_id: v?.id }, match: { version_id: v?.id } };
   const check = v && validateProduct({ product, version: v, bom, ops, points, samples: data.samples, sheets: data.sheets });
@@ -107,7 +133,7 @@ export function ProductDetail() {
 
   return (
     <Page title={product.name} kicker={`${product.sku} · ${label(product.status)}`} back="/products"
-      actions={v && <><Link className="button" to={`/doc/tech_pack/${v.id}`}>Tech pack</Link><Link className="button" to={`/doc/product_brief/${product.id}`}>Brief</Link></>}>
+      actions={<>{can('design') && <button onClick={duplicate}>Duplicate</button>}{v && <><Link className="button" to={`/doc/tech_pack/${v.id}`}>Tech pack</Link><Link className="button" to={`/doc/product_brief/${product.id}`}>Brief</Link></>}</>}>
       <Card><div className="product-top"><Image product={product} reload={reload} />
         <div>
           <dl className="facts">
@@ -162,9 +188,9 @@ export function ProductDetail() {
             columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Point' }, { key: 'base_value', label: 'Base' }, { key: 'grade_step', label: 'Grade' }, { key: 'tolerance', label: 'Tol ±' }]} />
         </>}
         {tab === 'Samples' && <Resource key={v.id} table="samples" title="Samples & fittings" noun="Sample" area="design" fixed={{ product_id: id, version_id: v.id }} match={{ version_id: v.id }} onChanged={reload}
-          fields={[h.s('sample_type', 'Sample type', ['prototype', 'fit', 'size_set', 'pre_production', 'salesman'], { required: true, def: 'prototype' }), h.s('status', 'Status', ['requested', 'received', 'fitted', 'approved', 'rejected'], { required: true, def: 'requested' }),
-            h.d('requested_on', 'Requested'), h.d('due_on', 'Due'), h.ta('fit_notes', 'Fit notes'), h.ta('corrections', 'Corrections required')]}
-          columns={[{ key: 'sample_type', label: 'Sample', kind: 'badge' }, { key: 'status', label: 'Status', kind: 'badge' }, { key: 'due_on', label: 'Due', kind: 'date' }, { key: 'fit_notes', label: 'Fit notes' }]} />}
+          fields={[h.t('reference', 'Sample reference'), h.s('supplier_id', 'Made by', data.suppliers.map((s) => ({ value: s.id, label: s.name }))), h.s('sample_type', 'Sample type', ['prototype', 'fit', 'size_set', 'pre_production', 'salesman'], { required: true, def: 'prototype' }), h.s('status', 'Status', ['requested', 'received', 'fitted', 'approved', 'rejected'], { required: true, def: 'requested' }),
+            h.d('requested_on', 'Requested'), h.d('due_on', 'Due'), h.ta('fit_notes', 'Fit notes'), h.ta('corrections', 'Corrections required'), h.ta('decision_note', 'Approval or rejection note')]}
+          columns={[{ key: 'reference', label: 'Ref' }, { key: 'sample_type', label: 'Sample', kind: 'badge' }, { key: 'status', label: 'Status', kind: 'badge' }, { key: 'due_on', label: 'Due', kind: 'date' }, { key: 'fit_notes', label: 'Fit notes' }, { key: 'decided_at', label: 'Decided', kind: 'date' }]} />}
         {tab === 'Validator' && <Card title="Product Development Validator" actions={can('work') && <button onClick={() => action.run(() => must(sb.from('assessments').insert({ business_id: bid, kind: 'development_validation', subject_id: v.id, title: `${product.name} V${v.version_no} validation`, result: check }).select().single()))}>Save result</button>}>
           <p><Badge value={check!.ready ? 'Ready for production' : check!.specComplete ? 'Specification complete, awaiting approval' : 'Not ready'} tone={check!.ready ? 'good' : 'warn'} /> {check!.passed} of {check!.total} required checks pass.</p>
           <ul className="checks">{check!.checks.map((c) => <li key={c.label} className={c.ok ? 'ok' : c.required ? 'no' : 'opt'}><strong>{c.label}</strong>{!c.required && <em> (recommended)</em>}{!c.ok && <span>{c.fix}</span>}</li>)}</ul>

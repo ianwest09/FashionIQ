@@ -10,17 +10,17 @@ const one = async (who: string, sql: string, p: unknown[] = []) => (await q(who,
 
 beforeAll(async () => {
   db = await freshDb();
-  for (const n of ['alice', 'bob', 'des', 'view', 'sales', 'fin', 'admin', 'outsider']) {
+  for (const n of ['alice', 'bob', 'des', 'view', 'sales', 'fin', 'pm', 'admin', 'outsider']) {
     u[n] = (await db.query<{ id: string }>(`insert into auth.users(email) values ($1) returning id`, [`${n}@t.co`])).rows[0].id;
   }
   A = (await one('alice', `select create_business('Atelier A') as id`)).id;
   B = (await one('bob', `select create_business('Studio B') as id`)).id;
-  for (const [n, role] of [['des', 'designer'], ['view', 'viewer'], ['sales', 'sales_manager'], ['fin', 'finance_manager'], ['admin', 'administrator']]) {
+  for (const [n, role] of [['des', 'designer'], ['view', 'viewer'], ['sales', 'sales_manager'], ['fin', 'finance_manager'], ['admin', 'administrator'], ['pm', 'production_manager']]) {
     await q('alice', `insert into memberships(business_id,user_id,role) values ($1,$2,$3)`, [A, u[n], role]);
   }
   product = (await one('des', `insert into products(business_id,name,sku) values ($1,'Wrap dress','WD-1') returning id`, [A])).id;
   v1 = (await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,1) returning id`, [A, product])).id;
-  supplier = (await one('des', `insert into suppliers(business_id,name) values ($1,'Mill') returning id`, [A])).id;
+  supplier = (await one('alice', `insert into suppliers(business_id,name) values ($1,'Mill') returning id`, [A])).id;
 }, 60_000);
 
 describe('tenant isolation', () => {
@@ -101,8 +101,8 @@ describe('versions, costing and production', () => {
     await q('des', `update product_versions set status='in_review' where id=$1`, [v1]);
     await expect(q('des', `update bom_lines set unit_price=1 where version_id=$1`, [v1])).rejects.toThrow(/locked/);
     await q('alice', `update product_versions set status='approved' where id=$1`, [v1]);
-    await expect(q('des', `update cost_sheets set status='approved' where id=$1`, [sheet])).rejects.toThrow(/approve costs/);
-    await q('fin', `update cost_sheets set status='approved' where id=$1`, [sheet]);
+    expect(await q('des', `update cost_sheets set status='approved' where id=$1 returning id`, [sheet])).toHaveLength(0);
+    expect(await q('fin', `update cost_sheets set status='approved' where id=$1 returning id`, [sheet])).toHaveLength(1);
   });
   it('approved records cannot be rewritten, even by the owner', async () => {
     await expect(q('alice', `update product_versions set design_spec='new' where id=$1`, [v1])).rejects.toThrow(/locked/);
@@ -113,6 +113,9 @@ describe('versions, costing and production', () => {
   it('production needs approval and pins the exact version', async () => {
     const o = await one('alice', po(), [A, product, v1]);
     await q('alice', `update production_orders set status='pending_approval' where id=$1`, [o.id]);
+    await expect(q('alice', `update production_orders set status='approved' where id=$1`, [o.id])).rejects.toThrow(/cannot be released/);
+    const sample = await one('des', `insert into samples(business_id,product_id,version_id,sample_type,status) values ($1,$2,$3,'pre_production','approved') returning decided_by, decided_at`, [A, product, v1]);
+    expect(sample.decided_by).toBe(u.des);
     await q('alice', `update production_orders set status='approved' where id=$1`, [o.id]);
     await expect(q('alice', `update production_orders set quantity=500 where id=$1`, [o.id])).rejects.toThrow(/locked/);
     const v2 = await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,2) returning id`, [A, product]);
@@ -125,11 +128,12 @@ describe('versions, costing and production', () => {
 
 describe('purchasing, sales and passports', () => {
   it('purchase orders need finance approval and then lock', async () => {
-    const p = await one('des', `insert into purchase_orders(business_id,supplier_id) values ($1,$2) returning id`, [A, supplier]);
-    await q('des', `insert into po_lines(business_id,po_id,description,quantity,unit_price) values ($1,$2,'Linen',100,89.90)`, [A, p.id]);
-    await q('des', `update purchase_orders set status='pending_approval' where id=$1`, [p.id]);
-    await expect(q('des', `update purchase_orders set status='approved' where id=$1`, [p.id])).rejects.toThrow(/approve or issue/);
-    await q('fin', `update purchase_orders set status='approved' where id=$1`, [p.id]);
+    const p = await one('alice', `insert into purchase_orders(business_id,supplier_id) values ($1,$2) returning id`, [A, supplier]);
+    await q('alice', `insert into po_lines(business_id,po_id,description,quantity,unit_price) values ($1,$2,'Linen',100,89.90)`, [A, p.id]);
+    await q('alice', `update purchase_orders set status='pending_approval' where id=$1`, [p.id]);
+    await expect(q('pm', `update purchase_orders set status='approved' where id=$1`, [p.id])).rejects.toThrow(/approve or issue/);
+    expect(await q('fin', `update purchase_orders set status='approved' where id=$1 returning status`, [p.id])).toHaveLength(1);
+    await expect(q('fin', `update purchase_orders set notes='x' where id=$1`, [p.id])).rejects.toThrow(/not edit/);
     expect(String((await one('fin', `select total from purchase_orders where id=$1`, [p.id])).total)).toBe('8990.00');
     await expect(q('fin', `insert into po_lines(business_id,po_id,description,quantity,unit_price) values ($1,$2,'x',1,1)`, [A, p.id])).rejects.toThrow(/draft/);
   });
@@ -168,6 +172,43 @@ describe('purchasing, sales and passports', () => {
     expect((await q('alice', 'select * from audit_logs')).length).toBeGreaterThan(10);
     expect(await q('des', 'select * from audit_logs')).toHaveLength(0);
     await expect(q('alice', 'delete from audit_logs')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('SRS 1.0 rules', () => {
+  it('prices from a target margin with every cost category', async () => {
+    const p = (await one('des', `insert into products(business_id,name,sku) values ($1,'Tee','T-1') returning id`, [A])).id;
+    const v = (await one('des', `insert into product_versions(business_id,product_id,version_no) values ($1,$2,1) returning id`, [A, p])).id;
+    const s = await one('fin', `insert into cost_sheets(business_id,product_id,version_id,manufacturing_per_unit,packaging_per_unit,logistics_per_unit,overhead_per_unit,other_per_unit,pricing_method,target_wholesale_margin,target_retail_margin,discount_pct)
+      values ($1,$2,$3,180,65,220,35,100,'margin',25,50,10) returning total_cost, wholesale_price, retail_price, retail_margin_pct, discounted_price`, [A, p, v]);
+    expect(Object.values(s).map(Number)).toEqual([600, 800, 1200, 50, 1080]);
+    await expect(q('fin', `insert into cost_sheets(business_id,product_id,version_id,pricing_method) values ($1,$2,$3,'margin')`, [A, p, v])).rejects.toThrow(/target margins/);
+    await expect(q('des', `insert into cost_sheets(business_id,product_id,version_id) values ($1,$2,$3)`, [A, p, v])).rejects.toThrow(/row-level security/);
+  });
+  it('applies the stricter parts of the permission matrix', async () => {
+    await expect(q('des', `insert into suppliers(business_id,name) values ($1,'x')`, [A])).rejects.toThrow(/row-level security/);
+    await expect(q('fin', `insert into collections(business_id,name) values ($1,'x')`, [A])).rejects.toThrow(/row-level security/);
+    await q('des', `insert into collections(business_id,name,code,year) values ($1,'Summer','SS27',2027)`, [A]);
+    for (const who of ['sales', 'fin']) expect(await q(who, 'select * from inspections'), who).toHaveLength(0);
+  });
+  it('keeps material price history that nobody can edit', async () => {
+    const m = (await one('des', `insert into materials(business_id,name,unit_price) values ($1,'Linen',80) returning id`, [A])).id;
+    await q('des', `update materials set unit_price=95 where id=$1`, [m]);
+    await q('des', `update materials set name='Linen 2' where id=$1`, [m]);
+    expect((await q('fin', `select unit_price from material_prices where material_id=$1 order by unit_price`, [m])).map((r) => Number(r.unit_price))).toEqual([80, 95]);
+    await expect(q('alice', 'delete from material_prices')).rejects.toThrow(/permission denied/);
+    expect(await q('bob', 'select * from material_prices')).toHaveLength(0);
+  });
+  it('records supplier payments only against approved orders, permanently', async () => {
+    const [approved] = await q('alice', `select id from purchase_orders where business_id=$1 and status='approved'`, [A]);
+    const draft = (await one('alice', `insert into purchase_orders(business_id,supplier_id,revision_of) values ($1,$2,$3) returning id`, [A, supplier, approved.id])).id;
+    const pay = (po: string, who = 'fin') => q(who, `insert into supplier_payments(business_id,po_id,amount) values ($1,$2,500)`, [A, po]);
+    await expect(pay(draft)).rejects.toThrow(/approved purchase orders/);
+    await expect(pay(approved.id, 'des')).rejects.toThrow(/row-level security/);
+    await pay(approved.id);
+    await expect(q('alice', 'delete from supplier_payments')).rejects.toThrow(/permanent/);
+    expect(await q('view', 'select * from supplier_payments')).toHaveLength(0);
+    expect(await q('bob', 'select * from supplier_payments')).toHaveLength(0);
   });
 });
 

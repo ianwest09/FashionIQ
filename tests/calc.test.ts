@@ -1,3 +1,4 @@
+import { toCsv } from '../src/lib/csv';
 import { describe, expect, it } from 'vitest';
 import { baseScenario, breakEvenUnits, labourCost, materialsCost, price, simulate } from '../src/lib/calc';
 import { productionRisk, realityCheck, validateProduct } from '../src/lib/analysis';
@@ -42,5 +43,12 @@ describe('rule analysis', () => {
   it('flags overdue production with unconfirmed materials', () => {
     const r = productionRisk({ status: 'in_progress', stage: 'sewing', due_date: '2000-01-01', quantity: 10, materials_confirmed: false }, { inspections: [], defects: [], samples: [], events: [] });
     expect(r.level).toBe('high');
+  });
+});
+
+describe('CSV export', () => {
+  it('quotes values, hides internal ids and neutralises spreadsheet formulas', () => {
+    expect(toCsv([{ id: 'x', business_id: 'y', name: '=HYPERLINK("a")', amount: '-12.50', note: null }]))
+      .toBe('"name","amount","note"\r\n"\'=HYPERLINK(""a"")","-12.50",""');
   });
 });

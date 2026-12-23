@@ -4,6 +4,7 @@ import { useApp } from '../lib/context';
 import { date, label, money } from '../lib/format';
 import { Alert, Badge, Card, Empty, Form, Loading, Modal, useAction, useLoad, type FieldDef } from './kit';
 
+import { downloadCsv } from '../lib/csv';
 export type Col = { key: string; label: string; kind?: 'money' | 'date' | 'badge' | 'text'; render?: (r: Row) => ReactNode };
 
 export interface ResourceProps {
@@ -41,7 +42,7 @@ export function Resource(p: ResourceProps) {
   const shown = data?.filter((r) => !filter || Object.values(r).some((v) => String(v).toLowerCase().includes(filter.toLowerCase())));
 
   return (
-    <Card title={p.title} actions={writable && <button className="primary" onClick={() => setEditing({})}>+ {p.noun}</button>}>
+    <Card title={p.title} actions={<>{!!data?.length && <button onClick={() => downloadCsv(p.table, data)}>CSV</button>}{writable && <button className="primary" onClick={() => setEditing({})}>+ {p.noun}</button>}</>}>
       {p.intro}
       <Alert error={action.error} />
       {!data ? <Loading error={error} /> : data.length === 0 ? <Empty>{p.empty ?? `No ${p.title.toLowerCase()} yet.`}</Empty> : (
