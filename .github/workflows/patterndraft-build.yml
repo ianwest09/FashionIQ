@@ -128,11 +128,13 @@ jobs:
           test -n "$FP"
           sed -i -E 's/compileSdk(Version)?[ =]+34/compileSdkVersion 36/g; s/compileSdk(Version)?[ =]+flutter\.compileSdkVersion/compileSdkVersion 36/g' "$FP"
           grep -n compileSdk "$FP" | head -3
+      # TEMP Plan B: bake publishable (anon) key + API base so sign-in works on a real phone.
+      # Publishable key is public by design; RLS verified ON for all 17 tables (D-18).
       - name: Build debug APK
         run: |
           set -o pipefail
           cd src/apps/mobile
-          flutter build apk --debug 2>&1 | tee build.log
+          flutter build apk --debug --dart-define=SUPABASE_URL=https://ktunxlrqejpipcjmxxtn.supabase.co --dart-define=SUPABASE_ANON_KEY=sb_publishable_d-GW2-GwIDWyGfqcyMC1MQ_82I40ZGB --dart-define=PD_API_BASE=https://patterndraft-api.vercel.app 2>&1 | tee build.log
       - name: Upload build log (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
