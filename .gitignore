@@ -3,4 +3,5 @@ dist
 .env
 .env.local
 dropbox/
+google_drive/
 tests/artifacts/
