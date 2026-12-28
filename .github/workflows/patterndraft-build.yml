@@ -126,7 +126,7 @@ jobs:
           FP=$(find ~/.pub-cache -path '*file_picker-*/android/build.gradle' | head -1)
           echo "file_picker gradle: $FP"
           test -n "$FP"
-          sed -i -E 's/compileSdk(Version)?[ =]+34/compileSdkVersion 36/' "$FP"
+          sed -i -E 's/compileSdk(Version)?[ =]+34/compileSdkVersion 36/g; s/compileSdk(Version)?[ =]+flutter\.compileSdkVersion/compileSdkVersion 36/g' "$FP"
           grep -n compileSdk "$FP" | head -3
       - name: Build debug APK
         run: |
@@ -146,6 +146,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tail -60 src/apps/mobile/build.log > /tmp/build-tail.txt 2>/dev/null || echo "build.log missing" > /tmp/build-tail.txt
+          FP=$(find ~/.pub-cache -path '*file_picker-*/android/build.gradle' | head -1)
+          { echo "== file_picker gradle: $FP"; grep -n compileSdk "$FP" 2>/dev/null || echo "no compileSdk lines found"; } >> /tmp/build-tail.txt
           gh issue create --repo "${{ github.repository }}" --title "CI diag: flutter build tail (run ${{ github.run_id }})" --body-file /tmp/build-tail.txt
       - uses: actions/upload-artifact@v4
         with:
