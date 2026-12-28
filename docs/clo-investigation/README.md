@@ -32,13 +32,15 @@ in this branch: **FashionIQ → Fitting Room** (public demo at `#/fitting-demo`)
 | 07 | [Opportunity & Improvement Report](07-opportunities.md) | Where the alternative can beat CLO3D for your market |
 | 08 | [Free APIs & Connectors Catalogue](08-free-apis.md) | Every free web/social/3D API worth using — and the traps |
 | 09 | [Connector Audit](09-connector-audit.md) | What was actually found in Linear, Supabase, Drive, Notion, Figma, Vercel… |
+| 10 | [Engine Decision](10-engine-decision.md) | Canonical engine chosen: PatternDraft AI (Aldrich = reference library) — owner approvals of 28 Dec and their outcomes |
 
 ## The short list (do these first)
 
-1. **Locate/restore your existing engines** — PatternDraft AI survives as a git bundle in
+1. **Canonical engine decided 28 Dec (doc 10): PatternDraft AI** — its code survives as a git bundle in
    Drive (`patterndraft-full-history-2026-11-17.bundle`, 828 KB); the Aldrich CAD engine
-   claims a signed APK + `patterndrafter.vercel.app` in Linear. Neither code repo is in
-   GitHub under `ianwest09` as listed today (OBSERVED via `gh repo list`). **[Decision needed]**
+   (closest to CLO3D on paper, source not located) becomes the menswear block/check-figure
+   reference library to port from. Restore of its paused Supabase project needs the owner
+   dashboard click (connector restore was denied 403). **[Owner action]**
 2. **Adopt your GLB avatars** — six Male-28 avatars (SA/Caucasian × Lean/Average/Athletic,
    509–636 KB each) already sit in Drive/`CLO3D_Male_Fit_Avatars_Master/3D_Models_GLB`.
    They are phone-sized. Phase 2 of the roadmap puts them in Supabase Storage behind the

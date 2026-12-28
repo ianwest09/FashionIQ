@@ -236,10 +236,17 @@ now partially answered by exports *from* FashionIQ; no CLO3D connection is claim
 
 | Task | Work | Status |
 |---|---|---|
-| IAN-96 | Phase 0: canonical pattern-engine decision; restore PatternDraft bundle from Drive; GLB avatar rights | NOT STARTED (owner decision) |
+| IAN-96 | Phase 0: canonical pattern-engine decision; restore PatternDraft bundle from Drive; GLB avatar rights | IN PROGRESS: engine decided (D-13), avatar rights confirmed (D-14); bundle restore + Supabase restore pending (D-15) |
 | IAN-95 | Phase 2: three.js GLB avatar viewer (lazy) using Drive avatar suite | NOT STARTED |
 | IAN-97 | Phase 3: `fitting_specs` Supabase sync + tech-pack integration | NOT STARTED |
 | IAN-98 | Phase 4: MediaPipe pose measurement spike | NOT STARTED |
 
 Connector notes: Figma needs reconnect (Invalid scope); Vercel token lacks scope; the
 patterndraft-ai Supabase project is INACTIVE/paused and was not restored (D-07).
+
+### Decisions from the CLO3D investigation (28 Dec 2026)
+| ID | Decision | Reason / evidence | Approved |
+|---|---|---|---|
+| D-13 | Canonical pattern engine = **PatternDraft AI** (revived from Drive git bundle). Aldrich CAD Engine = menswear block/check-figure reference library to port from, once its source is located. FashionIQ Fitting Room = preview + business-record layer only; CLO3D remains desktop sign-off via DXF/glTF | Aldrich is closest to CLO3D's 2D drafting on paper, but its source/live state could not be verified; PatternDraft's code, tests and export pipeline are provably recoverable and phone-first. Full scoring in `docs/clo-investigation/10-engine-decision.md` | Agent recommendation; owner asked “which fits CLO3D best” — confirm or overturn |
+| D-14 | The six Drive GLB avatars (SA/Caucasian Male-28) may be used inside FashionIQ | Owner confirmation, 28 Dec 2026 | Yes |
+| D-15 | Restore patterndraft-ai Supabase project. Connector attempt denied (403) despite owner being Org Owner; **owner to restore via Supabase dashboard**, then agent verifies read-only | Connector credential lacks lifecycle permission; repeated attempts forbidden by the denial | Yes (owner); execution pending owner dashboard click |

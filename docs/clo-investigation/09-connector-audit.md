@@ -31,3 +31,12 @@ yet”. Restoring PatternDraft from the Drive git bundle is therefore Phase 0, t
 - Prior standing instruction (PROJECT-PLAN D-07: no live deployment/account changes without
   authorisation) remains in force for infra changes; restoring paused Supabase projects and
   fixing Figma/Vercel scopes need your explicit go-ahead.
+
+## Addendum — owner-approved retries (28 Dec 2026, later same day)
+Owner answered: restore patterndraft-ai = yes; fix Figma/Vercel = yes; GLB avatar in-product use = **confirmed**.
+| Connector | Retry result |
+|---|---|
+| Supabase `restore_project(ktunxlrqejpipcjmxxtn)` | ❌ 403 Authentication failed / access denied for this project (do-not-repeat issued). Diagnostics: `get_project` still reads INACTIVE (PG 17.11, eu-west-2); org `mlibicvvaeypwjqpfqsp` “Ian West Studio”, members list shows ianwest09@gmail.com as **Owner** (MFA off). Conclusion: connector credential lacks lifecycle permission; owner must restore in the Supabase dashboard |
+| Figma `get_team_projects` | ❌ Same Invalid-scope denial, team `1146006419052593890`. Reconnect did not take effect; owner to disconnect/reconnect in Arena with file/team scopes |
+| Vercel | ◐ `get_authenticated_user` now succeeds (ianwest09@gmail.com, defaultTeamId `team_c6FagfR7JAE7fv0sCi4dGiXc`, `limited:true`); `list_projects` (null and default team) and `list_deployments` still denied — token scope fix needed owner-side |
+| Drive GLB avatars | ✅ Rights confirmed by owner; Phase 2 unblocked on rights (file transfer still required) |
