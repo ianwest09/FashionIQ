@@ -16,7 +16,7 @@ on:
       - patterndraft-build.trigger
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   api:
@@ -97,6 +97,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fashioniq
       - name: Fetch PatternDraft bundle
         run: |
           curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
@@ -128,6 +131,19 @@ jobs:
           name: flutter-build-log
           path: src/apps/mobile/build.log
           retention-days: 7
+      - name: Publish build log tail into repo (diagnostics)
+        if: failure()
+        working-directory: fashioniq
+        run: |
+          set -e
+          mkdir -p .diag
+          tail -80 ../src/apps/mobile/build.log > .diag/build-tail.txt 2>/dev/null || echo "build.log missing" > .diag/build-tail.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B arena/4efd27d1-fashioniq
+          git add .diag/build-tail.txt
+          git commit -m "diag: flutter build tail (run ${{ github.run_id }}) [skip ci]"
+          git push origin arena/4efd27d1-fashioniq
       - uses: actions/upload-artifact@v4
         with:
           name: patterndraft-debug-apk
