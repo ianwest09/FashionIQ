@@ -19,9 +19,10 @@ import { Documents, DocumentView } from './pages/Documents';
 import { Academy, Lesson } from './pages/Academy';
 import Assistant from './pages/Assistant';
 import Settings from './pages/Settings';
+import FittingRoom, { FittingRoomCore } from './pages/FittingRoom';
 
 const NAV = [['/', 'Dashboard', '◧'], ['/business', 'My Business', '◎'], ['/products', 'Products', '✂'], ['/costing', 'Costing', '∑'], ['/production', 'Production', '⚙'],
-  ['/customers', 'Customers', '☺'], ['/passports', 'Passports', '▦'], ['/academy', 'Academy', '✎'], ['/assistant', 'AI Assistant', '✦'], ['/documents', 'Documents', '▤'], ['/settings', 'Settings', '☰']];
+  ['/customers', 'Customers', '☺'], ['/passports', 'Passports', '▦'], ['/academy', 'Academy', '✎'], ['/assistant', 'AI Assistant', '✦'], ['/documents', 'Documents', '▤'], ['/fitting', 'Fitting Room', '◐'], ['/settings', 'Settings', '☰']];
 const PRIMARY = ['/', '/products', '/costing', '/production'];
 
 function Shell() {
@@ -61,6 +62,7 @@ function Shell() {
           <Route path="/academy/:slug" element={<Lesson />} />
           <Route path="/assistant" element={<Assistant />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/fitting" element={<FittingRoom />} />
           <Route path="*" element={<Dashboard />} />
         </Routes>
       </main>
@@ -95,6 +97,7 @@ createRoot(document.getElementById('root')!).render(
     <HashRouter>
       <Routes>
         <Route path="/p/:code" element={<PublicPassport />} />
+        <Route path="/fitting-demo" element={<FittingRoomCore products={[]} demo />} />
         <Route path="*" element={<AppProvider><Gate /></AppProvider>} />
       </Routes>
     </HashRouter>

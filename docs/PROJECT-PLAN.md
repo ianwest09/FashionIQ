@@ -220,3 +220,26 @@ page before money or customers depend on them.
 
 Only search-result extracts of these pages were read. The research covers launch limits; it is not a review
 of all the technical documentation section 14 lists.
+
+## 7. CLO3D / Fitting Room investigation (28 Dec 2026)
+
+Full investigation in [clo-investigation/](clo-investigation/README.md): executive report,
+deconstruction, architecture, blueprint, roadmap, risk assessment, opportunities, a free
+APIs catalogue (`08-free-apis.md`) and a connector audit (`09-connector-audit.md`).
+
+Verdict: a 1:1 CLO3D clone cannot run on the Redmi Note 10 Pro (CLO needs 16 GB RAM min +
+desktop GPU). FashionIQ gets a phone-first **Fitting Room** instead: parametric blocks,
+ease verdicts, a clearly-labelled drape *preview* (heuristic, not simulation), and
+SVG/DXF-prototype/JSON/PNG exports (`src/lib/fitting.ts`, `src/pages/FittingRoom.tsx`,
+public demo at `#/fitting-demo`). This extends T-06.1 (file uploads / CLO3D exports —
+now partially answered by exports *from* FashionIQ; no CLO3D connection is claimed).
+
+| Task | Work | Status |
+|---|---|---|
+| IAN-96 | Phase 0: canonical pattern-engine decision; restore PatternDraft bundle from Drive; GLB avatar rights | NOT STARTED (owner decision) |
+| IAN-95 | Phase 2: three.js GLB avatar viewer (lazy) using Drive avatar suite | NOT STARTED |
+| IAN-97 | Phase 3: `fitting_specs` Supabase sync + tech-pack integration | NOT STARTED |
+| IAN-98 | Phase 4: MediaPipe pose measurement spike | NOT STARTED |
+
+Connector notes: Figma needs reconnect (Invalid scope); Vercel token lacks scope; the
+patterndraft-ai Supabase project is INACTIVE/paused and was not restored (D-07).

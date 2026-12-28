@@ -2,13 +2,14 @@
 
 An operating system for independent fashion businesses: business foundation, products and tech packs,
 costing, purchasing, production and QC, customers and sales, garment passports, documents, academy and
-an assistant.
+an assistant, and a Fitting Room (pattern blocks, ease checks and drape previews — see `docs/clo-investigation/`).
 
 ## Run
 
     npm install
     npm run dev        # http://localhost:5173
     npm run build      # static site in dist/ (any static host; routes use #/)
+    # Fitting Room prototype without logging in: open http://localhost:5173/#/fitting-demo
 
 The Supabase URL and publishable key have built-in defaults; see `.env.example` to override them.
 
