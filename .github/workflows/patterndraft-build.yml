@@ -119,17 +119,17 @@ jobs:
       - name: Temporarily force plugin compileSdk 36 (Plan B patch, D-18)
         run: |
           grep -qxF 'android.aarMetadataCheck=false' src/apps/mobile/android/gradle.properties || echo 'android.aarMetadataCheck=false' >> src/apps/mobile/android/gradle.properties
-          cat >> src/apps/mobile/android/app/build.gradle.kts <<'EOF'
+          cat >> src/apps/mobile/android/build.gradle.kts <<'EOF'
 
           // TEMP Plan B patch (D-18): file_picker 8.x hardcodes compileSdk 34 while
-          // flutter_plugin_android_lifecycle requires 36+. Force 36 for plugins.
+          // flutter_plugin_android_lifecycle requires 36+. Force 36 (root subprojects).
           subprojects {
               afterEvaluate {
                   extensions.findByType<com.android.build.gradle.LibraryExtension>()?.compileSdk = 36
               }
           }
           EOF
-          tail -8 src/apps/mobile/android/app/build.gradle.kts
+          tail -8 src/apps/mobile/android/build.gradle.kts
       - name: flutter pub get
         run: |
           cd src/apps/mobile
