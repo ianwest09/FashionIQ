@@ -72,10 +72,13 @@ jobs:
         run: |
           cd src/apps/mobile
           dart format --output=none --set-exit-if-changed .
-      - name: flutter pub get + analyze
+      - name: flutter pub get
         run: |
           cd src/apps/mobile
           flutter pub get
+      - name: flutter analyze
+        run: |
+          cd src/apps/mobile
           flutter analyze
       - name: flutter test
         run: |
@@ -98,10 +101,13 @@ jobs:
         with:
           flutter-version: '3.50.0'
           cache: true
-      - name: Build debug APK
+      - name: flutter pub get
         run: |
           cd src/apps/mobile
           flutter pub get
+      - name: Build debug APK
+        run: |
+          cd src/apps/mobile
           flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
