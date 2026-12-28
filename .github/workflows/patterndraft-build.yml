@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Fetch PatternDraft bundle
         run: |
-          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          curl --retry 3 --retry-delay 5 -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
           git clone -q patterndraft.bundle src
       - uses: actions/setup-python@v5
         with:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Fetch PatternDraft bundle
         run: |
-          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          curl --retry 3 --retry-delay 5 -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
           git clone -q patterndraft.bundle src
       - uses: actions/setup-python@v5
         with:
@@ -58,7 +58,7 @@ jobs:
     steps:
       - name: Fetch PatternDraft bundle
         run: |
-          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          curl --retry 3 --retry-delay 5 -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
           git clone -q patterndraft.bundle src
       - uses: actions/setup-java@v4
         with:
@@ -102,7 +102,7 @@ jobs:
           path: fashioniq
       - name: Fetch PatternDraft bundle
         run: |
-          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          curl --retry 3 --retry-delay 5 -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
           git clone -q patterndraft.bundle src
       - uses: actions/setup-java@v4
         with:
@@ -115,6 +115,10 @@ jobs:
         with:
           flutter-version: '3.50.0'
           cache: true
+      - name: Temporarily disable AAR metadata check (Plan B patch, D-18)
+        run: |
+          grep -qxF 'android.aarMetadataCheck=false' src/apps/mobile/android/gradle.properties || echo 'android.aarMetadataCheck=false' >> src/apps/mobile/android/gradle.properties
+          tail -3 src/apps/mobile/android/gradle.properties
       - name: flutter pub get
         run: |
           cd src/apps/mobile

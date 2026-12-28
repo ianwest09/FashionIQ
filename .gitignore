@@ -5,3 +5,4 @@ dist
 dropbox/
 google_drive/
 tests/artifacts/
+.diag/
