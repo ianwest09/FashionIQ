@@ -1,0 +1,110 @@
+name: patterndraft-build (bundle CI)
+
+# TEMPORARY (28 Dec 2026, PROJECT-PLAN D-18): builds/tests PatternDraft AI
+# from the git bundle stored in ianwest09/patterndraft-ai, because this
+# session's GitHub token cannot write to that repo yet. The jobs mirror
+# patterndraft-ai's own .github/workflows/ci.yml. Delete this workflow
+# once the bundle history is mirrored into patterndraft-ai properly.
+# Re-trigger: push a change to patterndraft-build.trigger (or workflow_dispatch).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/4efd27d1-fashioniq]
+    paths:
+      - .github/workflows/patterndraft-build.yml
+      - patterndraft-build.trigger
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch PatternDraft bundle
+        run: |
+          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          git clone -q patterndraft.bundle src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          cd src/apps/api
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Test
+        run: |
+          cd src/apps/api
+          python -m pytest -q
+
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch PatternDraft bundle
+        run: |
+          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          git clone -q patterndraft.bundle src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ml unit tests
+        run: cd src && python -m unittest discover -s ml -v
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch PatternDraft bundle
+        run: |
+          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          git clone -q patterndraft.bundle src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Dart format check
+        run: |
+          cd src/apps/mobile
+          dart format --output=none --set-exit-if-changed .
+      - name: flutter pub get + analyze
+        run: |
+          cd src/apps/mobile
+          flutter pub get
+          flutter analyze
+      - name: flutter test
+        run: |
+          cd src/apps/mobile
+          flutter test
+
+  mobile-build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch PatternDraft bundle
+        run: |
+          curl -fsSL "https://github.com/ianwest09/patterndraft-ai/raw/main/patterndraft-full-history-2026-11-17.bundle" -o patterndraft.bundle
+          git clone -q patterndraft.bundle src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Build debug APK
+        run: |
+          cd src/apps/mobile
+          flutter pub get
+          flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patterndraft-debug-apk
+          path: src/apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
