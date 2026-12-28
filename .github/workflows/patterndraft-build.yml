@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   api:
@@ -115,10 +116,20 @@ jobs:
         with:
           flutter-version: '3.50.0'
           cache: true
-      - name: Temporarily disable AAR metadata check (Plan B patch, D-18)
+      - name: Temporarily force plugin compileSdk 36 (Plan B patch, D-18)
         run: |
           grep -qxF 'android.aarMetadataCheck=false' src/apps/mobile/android/gradle.properties || echo 'android.aarMetadataCheck=false' >> src/apps/mobile/android/gradle.properties
-          tail -3 src/apps/mobile/android/gradle.properties
+          cat >> src/apps/mobile/android/app/build.gradle.kts <<'EOF'
+
+          // TEMP Plan B patch (D-18): file_picker 8.x hardcodes compileSdk 34 while
+          // flutter_plugin_android_lifecycle requires 36+. Force 36 for plugins.
+          subprojects {
+              afterEvaluate {
+                  extensions.findByType<com.android.build.gradle.LibraryExtension>()?.compileSdk = 36
+              }
+          }
+          EOF
+          tail -8 src/apps/mobile/android/app/build.gradle.kts
       - name: flutter pub get
         run: |
           cd src/apps/mobile
@@ -135,19 +146,13 @@ jobs:
           name: flutter-build-log
           path: src/apps/mobile/build.log
           retention-days: 7
-      - name: Publish build log tail into repo (diagnostics)
+      - name: Publish build log tail as issue (diagnostics)
         if: failure()
-        working-directory: fashioniq
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          mkdir -p .diag
-          tail -80 ../src/apps/mobile/build.log > .diag/build-tail.txt 2>/dev/null || echo "build.log missing" > .diag/build-tail.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B arena/4efd27d1-fashioniq
-          git add .diag/build-tail.txt
-          git commit -m "diag: flutter build tail (run ${{ github.run_id }}) [skip ci]"
-          git push origin arena/4efd27d1-fashioniq
+          tail -60 src/apps/mobile/build.log > /tmp/build-tail.txt 2>/dev/null || echo "build.log missing" > /tmp/build-tail.txt
+          gh issue create --repo "${{ github.repository }}" --title "CI diag: flutter build tail (run ${{ github.run_id }})" --body-file /tmp/build-tail.txt
       - uses: actions/upload-artifact@v4
         with:
           name: patterndraft-debug-apk
