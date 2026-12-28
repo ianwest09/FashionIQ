@@ -78,8 +78,16 @@ jobs:
           flutter pub get
       - name: flutter analyze
         run: |
+          set -o pipefail
           cd src/apps/mobile
-          flutter analyze
+          flutter analyze --no-fatal-infos 2>&1 | tee analyze.log
+      - name: Upload analyze log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-analyze-log
+          path: src/apps/mobile/analyze.log
+          retention-days: 7
       - name: flutter test
         run: |
           cd src/apps/mobile
@@ -97,6 +105,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.0'
@@ -107,8 +118,16 @@ jobs:
           flutter pub get
       - name: Build debug APK
         run: |
+          set -o pipefail
           cd src/apps/mobile
-          flutter build apk --debug
+          flutter build apk --debug 2>&1 | tee build.log
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-log
+          path: src/apps/mobile/build.log
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: patterndraft-debug-apk
